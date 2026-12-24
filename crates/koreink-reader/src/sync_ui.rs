@@ -67,6 +67,22 @@ impl Reader {
             &self.text.tr("reader-back"),
             move || r.show_reading(true),
         ));
+        // This book: its status and its dictionaries.
+        page.append(&label(
+            &self.text.tr("reader-this-book-heading"),
+            &["ki-heading"],
+        ));
+        let group = vbox(0);
+        group.add_css_class("ki-group");
+        let row = row_button(&m, &self.text.tr("reader-status"), &self.status_words());
+        let r = Rc::clone(self);
+        row.connect_clicked(move |_| r.show_status());
+        group.append(&row);
+        let row = row_button(&m, &self.text.tr("reader-dictionaries"), "");
+        let r = Rc::clone(self);
+        row.connect_clicked(move |_| r.show_book_dictionaries(true));
+        group.append(&row);
+        page.append(&group);
         page.append(&label(
             &self.text.tr("reader-while-reading"),
             &["ki-heading"],
@@ -76,10 +92,6 @@ impl Reader {
         let row = row_button(&m, &self.text.tr("reader-sync"), &self.sync_words());
         let r = Rc::clone(self);
         row.connect_clicked(move |_| r.show_sync(None));
-        group.append(&row);
-        let row = row_button(&m, &self.text.tr("reader-book-dictionaries"), "");
-        let r = Rc::clone(self);
-        row.connect_clicked(move |_| r.show_book_dictionaries(true));
         group.append(&row);
         page.append(&group);
         self.close_menu();
