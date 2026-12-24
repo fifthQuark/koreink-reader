@@ -1,0 +1,6 @@
+[submodule "engine/crengine"]
+	path = engine/crengine
+	url = https://github.com/koreader/crengine
+[submodule "engine/libunibreak"]
+	path = engine/libunibreak
+	url = https://github.com/adah1972/libunibreak

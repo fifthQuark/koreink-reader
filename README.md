@@ -4,7 +4,20 @@
 CREngine, the book engine KOReader uses, taken unmodified at the commit of a KOReader release. Its design is in Kore
 Ink's `docs/07-readers.md` and `docs/17-reader.md`.
 
-Status: just started, milestone M4R.
+Status: just started, milestone M4R. The engine builds from Rust and opens, pages, draws and keeps positions in a
+test book; there is no reading window yet.
+
+## Building
+
+The engine and libunibreak are git submodules at the commits of the KOReader release named in `engine/RELEASE`, and are
+never modified:
+
+    git submodule update --init
+    scripts/ci.sh alpine          # engine check, format, clippy and tests in Alpine 3.24
+    scripts/ci.sh debian          # the same in Debian 14
+
+`scripts/ci.sh` needs `podman`. With the libraries in `ci/Containerfile.*` installed, `scripts/check.sh` works directly.
+Test books are written by `scripts/make-test-books.py`.
 
 ## License
 
