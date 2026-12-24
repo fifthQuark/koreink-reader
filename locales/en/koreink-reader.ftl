@@ -204,3 +204,63 @@ reader-sync-offer = You were on page { $page } on { $device }.
 # Buttons of that question.
 reader-sync-go = Go There
 reader-sync-stay = Stay Here
+
+# Top panel tab: highlights, notes and bookmarks.
+reader-notes = Notes
+# First row of the menu, for screen readers: bookmark the page shown.
+reader-bookmark = Bookmark This Page
+# The same button while the page has a bookmark.
+reader-bookmark-remove = Remove Bookmark
+# Notes page title.
+reader-notes-title = Notes and Bookmarks
+# Notes page: which entries to list.
+reader-notes-all = All
+reader-notes-highlights = Highlights
+reader-notes-bookmarks = Bookmarks
+# Notes page when there are none to list.
+reader-notes-none = No notes or bookmarks yet. Hold a word to highlight it, or press the bookmark at the top of the menu.
+# Second line of a highlight on the Notes page. { $chapter } is the chapter's title.
+reader-mark-highlight = Highlight, { $chapter }
+# The same when the book has no chapters.
+reader-mark-highlight-plain = Highlight
+# Second line of a bookmark on the Notes page. { $chapter } is the chapter's title.
+reader-mark-bookmark = Bookmark, { $chapter }
+# The same when the book has no chapters.
+reader-mark-bookmark-plain = Bookmark
+# Second line of a highlight with a note. { $note } is the note's first line.
+reader-mark-note = Note: { $note }
+# Button at the bottom of the Notes page.
+reader-save-notes = Save Notes as a File
+# The file's name, without ".md". { $title } is the book's title.
+reader-notes-file = { $title } Notes
+# A bookmark in that file.
+reader-notes-bookmark-word = Bookmark
+# On the Notes page after saving. { $file } is the file's name; { $folder } the folder's.
+reader-notes-saved = Saved as { $file } in { $folder }.
+# On the Notes page when the file could not be written.
+reader-notes-not-saved = The notes could not be saved as a file.
+# Panel for selected words: write a note.
+reader-note = Note
+# Panel for selected words: copy them.
+reader-copy = Copy
+# Panel for selected words: select up to the end of the sentence.
+reader-more-words = More Words
+# Panel for selected words: how the highlight is drawn.
+reader-style-shaded = Shaded
+reader-style-underline = Underline
+reader-style-crossed = Crossed Out
+# Panel for selected words: the colors, for screen readers.
+reader-color-yellow = Yellow
+reader-color-green = Green
+reader-color-blue = Blue
+reader-color-purple = Pink
+reader-color-gray = Gray
+# Panel for selected words: make the highlight.
+reader-highlight = Highlight
+# The same panel for a highlight already made.
+reader-remove-highlight = Remove Highlight
+# Note page title.
+reader-note-title = Note
+# Note page buttons.
+reader-note-save = Save Note
+reader-note-delete = Delete Note

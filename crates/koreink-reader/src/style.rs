@@ -195,6 +195,19 @@ fn own_rules(m: &Metrics, fg: &str, bg: &str) -> String {
 .ki-reader-key {{ min-height: {key}px; font-size: {keyfont}px; }}
 .ki-reader-display {{ min-height: {display}px; }}
 .ki-reader-page {{ background-color: {bg}; color: {fg}; padding: {gap}px {margin}px {margin}px {margin}px; }}
+.ki-reader-swatch {{ border: 2px solid {fg}; border-radius: {small}px; padding: 0; box-shadow: none; }}
+.ki-reader-swatch.selected {{ border-width: {thick}px; }}
+.ki-swatch-yellow {{ background: #f6d53a; }}
+.ki-swatch-green {{ background: #7ecf9a; }}
+.ki-swatch-blue {{ background: #86b8f2; }}
+.ki-swatch-purple {{ background: #f0a8ce; }}
+.ki-swatch-gray {{ background: #c8c8c8; }}
+.ki-reader-shaded {{ background-color: alpha({fg}, 0.2); padding: 0 {tiny}px; }}
+.ki-reader-underlined {{ text-decoration: underline; }}
+.ki-reader-crossed {{ text-decoration: line-through; }}
+.ki-reader-quote {{ font-style: italic; }}
+.ki-reader-note {{ border: 2px solid {fg}; border-radius: {small}px; padding: {small}px; background-color: {bg}; color: {fg}; }}
+.ki-reader-note text {{ background-color: {bg}; color: {fg}; }}
 .ki-reader-indent-1 {{ padding-left: {indent}px; }}
 .ki-reader-indent-2 {{ padding-left: {indent2}px; }}
 .ki-reader-indent-3 {{ padding-left: {indent3}px; }}
@@ -211,6 +224,8 @@ fn own_rules(m: &Metrics, fg: &str, bg: &str) -> String {
         indent = m.margin,
         indent2 = m.margin * 2,
         indent3 = m.margin * 3,
+        thick = (m.gap / 3).max(4),
+        tiny = (m.gap / 4).max(2),
     )
 }
 

@@ -62,6 +62,26 @@ mod ffi {
             most: c_int,
             ignore_accents: c_int,
         ) -> *mut c_char;
+        pub fn cre_view_select(
+            v: *mut View,
+            x1: c_int,
+            y1: c_int,
+            x2: c_int,
+            y2: c_int,
+        ) -> *mut c_char;
+        pub fn cre_view_text_between(
+            v: *mut View,
+            from: *const c_char,
+            to: *const c_char,
+        ) -> *mut c_char;
+        pub fn cre_view_boxes(v: *mut View, from: *const c_char, to: *const c_char) -> *mut c_char;
+        pub fn cre_view_grow(
+            v: *mut View,
+            from: *const c_char,
+            to: *const c_char,
+            words: c_int,
+        ) -> *mut c_char;
+        pub fn cre_view_compare(v: *mut View, a: *const c_char, b: *const c_char) -> c_int;
         pub fn cre_font_faces() -> *mut c_char;
         pub fn cre_set_gamma_index(index: c_int) -> c_int;
     }
@@ -123,6 +143,30 @@ pub struct Found {
     pub place: String,
     /// A few words around it.
     pub words: String,
+}
+
+/// Selected text: where it starts and ends, as XPointers, and its words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Selection {
+    /// Where it starts.
+    pub start: String,
+    /// Where it ends.
+    pub end: String,
+    /// The words, with single spaces.
+    pub text: String,
+}
+
+/// A box on the page shown, in pixels from its top left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextBox {
+    /// From the left.
+    pub x: i32,
+    /// From the top.
+    pub y: i32,
+    /// Width.
+    pub width: i32,
+    /// Height.
+    pub height: i32,
 }
 
 /// Why something did not work. The engine gives no reasons, only success or failure.
@@ -466,6 +510,83 @@ impl View<'_> {
             0 => Err(Error::Failed),
             _ => Ok(()),
         }
+    }
+
+    /// The words from the one at (`x1`, `y1`) to the one at (`x2`, `y2`), points on the page in
+    /// pixels, in either order. `None` when there is no word at the first point.
+    pub fn select(&mut self, from: (i32, i32), to: (i32, i32)) -> Option<Selection> {
+        // SAFETY: `self.raw` is a live view.
+        let text = owned(unsafe { ffi::cre_view_select(self.raw, from.0, from.1, to.0, to.1) })?;
+        let mut parts = text.splitn(3, '\t');
+        let start = parts.next()?.to_owned();
+        let end = parts.next()?.to_owned();
+        let words = parts.next()?.trim().to_owned();
+        (!start.is_empty()).then_some(Selection {
+            start,
+            end,
+            text: words,
+        })
+    }
+
+    /// Move the end of a selection `words` words on, or back when negative (never past its
+    /// first word), or with 0 to the end of the sentence. `None` when it cannot move.
+    pub fn grow(&mut self, selection: &Selection, words: i32) -> Option<Selection> {
+        let (a, b) = (
+            cstring(&selection.start).ok()?,
+            cstring(&selection.end).ok()?,
+        );
+        // SAFETY: `self.raw` is a live view; both strings are valid for the call.
+        let text = owned(unsafe { ffi::cre_view_grow(self.raw, a.as_ptr(), b.as_ptr(), words) })?;
+        let (end, words) = text.split_once('\t')?;
+        Some(Selection {
+            start: selection.start.clone(),
+            end: end.to_owned(),
+            text: words.trim().to_owned(),
+        })
+    }
+
+    /// Which of two places comes first in the book. Equal when either is not found.
+    pub fn compare(&mut self, a: &str, b: &str) -> std::cmp::Ordering {
+        let (Ok(x), Ok(y)) = (cstring(a), cstring(b)) else {
+            return std::cmp::Ordering::Equal;
+        };
+        // SAFETY: `self.raw` is a live view; both strings are valid for the call.
+        unsafe { ffi::cre_view_compare(self.raw, x.as_ptr(), y.as_ptr()) }.cmp(&0)
+    }
+
+    /// The words between two places.
+    pub fn text_between(&mut self, from: &str, to: &str) -> String {
+        let (Ok(a), Ok(b)) = (cstring(from), cstring(to)) else {
+            return String::new();
+        };
+        // SAFETY: `self.raw` is a live view; both strings are valid for the call.
+        owned(unsafe { ffi::cre_view_text_between(self.raw, a.as_ptr(), b.as_ptr()) })
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    }
+
+    /// The boxes the text between two places covers on the page shown: one or more for each
+    /// line. Empty when none of it is on this page.
+    pub fn boxes(&mut self, from: &str, to: &str) -> Vec<TextBox> {
+        let (Ok(a), Ok(b)) = (cstring(from), cstring(to)) else {
+            return Vec::new();
+        };
+        // SAFETY: `self.raw` is a live view; both strings are valid for the call.
+        let text = owned(unsafe { ffi::cre_view_boxes(self.raw, a.as_ptr(), b.as_ptr()) })
+            .unwrap_or_default();
+        text.lines()
+            .filter_map(|l| {
+                let mut n = l.split(' ').map(|v| v.parse::<i32>().ok());
+                Some(TextBox {
+                    x: n.next()??,
+                    y: n.next()??,
+                    width: n.next()??,
+                    height: n.next()??,
+                })
+            })
+            .filter(|b| b.width > 0 && b.height > 0)
+            .collect()
     }
 
     /// The words on the page shown.

@@ -118,6 +118,69 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
     );
     assert!(view.go_to_position("/body/nothing[99]").is_err());
 
+    // Selecting words by pointing at them, and the boxes they cover on the page.
+    view.go_to_page(1).unwrap();
+    let pages_text = view.page_text();
+    let word = view
+        .select((300, 400), (300, 400))
+        .unwrap_or_else(|| panic!("a word in the middle of the page"));
+    assert!(
+        !word.text.is_empty() && !word.text.contains(' '),
+        "{word:?}"
+    );
+    assert!(pages_text.contains(&word.text), "{word:?}");
+    let span = view
+        .select((300, 400), (100, 200))
+        .unwrap_or_else(|| panic!("words from lower to higher"));
+    assert!(span.text.split(' ').count() > 3, "{span:?}");
+    assert!(
+        span.text.ends_with(&word.text),
+        "{span:?} ends with {word:?}"
+    );
+    assert_eq!(
+        view.compare(&span.start, &span.end),
+        std::cmp::Ordering::Less
+    );
+    assert_eq!(
+        view.compare(&span.end, &span.start),
+        std::cmp::Ordering::Greater
+    );
+    assert_eq!(view.text_between(&span.start, &span.end), span.text);
+    assert_eq!(
+        view.text_between(&span.end, &span.start),
+        span.text,
+        "either order"
+    );
+    let longer = view
+        .grow(&word, 2)
+        .unwrap_or_else(|| panic!("two more words"));
+    assert_eq!(longer.text.split(' ').count(), 3, "{longer:?}");
+    let back = view
+        .grow(&longer, -1)
+        .unwrap_or_else(|| panic!("one word back"));
+    assert_eq!(back.text.split(' ').count(), 2, "{back:?}");
+    assert!(
+        view.grow(&word, -1).is_none(),
+        "never shorter than the first word"
+    );
+    let sentence = view
+        .grow(&word, 0)
+        .unwrap_or_else(|| panic!("to the sentence end"));
+    assert!(sentence.text.len() > word.text.len(), "{sentence:?}");
+    let boxes = view.boxes(&span.start, &span.end);
+    assert!(boxes.len() >= 2, "more than one line: {boxes:?}");
+    assert!(
+        boxes
+            .iter()
+            .any(|b| b.x <= 300 && 300 <= b.x + b.width && b.y <= 400 && 400 <= b.y + b.height),
+        "the boxes cover the point: {boxes:?}"
+    );
+    view.go_to_page(3).unwrap();
+    assert!(
+        view.boxes(&span.start, &span.end).is_empty(),
+        "not on this page"
+    );
+
     // A file that is not a book fails cleanly.
     assert!(view.open(Path::new("/nonexistent/book.epub")).is_err());
 }

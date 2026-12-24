@@ -389,6 +389,176 @@ char *cre_view_find(cre_view *v, const char *pattern, int most, int ignore_accen
 }
 
 // Font faces the engine knows, one a line.
+// ----- Selecting and marking text (docs/17, "Selected text") -----
+
+// The word under a point of the page, in window pixels, or a null pointer when there is none.
+static bool word_at(LVDocView *view, int x, int y, ldomXPointerEx &start, ldomXPointerEx &end) {
+    ldomXPointer p = view->getNodeByPoint(lvPoint(x, y), false, true);
+    if (p.isNull()) {
+        return false;
+    }
+    ldomXPointerEx s(p);
+    ldomXPointerEx e(p);
+    if (!s.isVisibleWordChar()) {
+        // Between words: the one after, as KOReader does.
+        if (!s.nextVisibleWordStart(true)) {
+            return false;
+        }
+        e = s;
+    }
+    if (!s.isVisibleWordStart()) {
+        s.prevVisibleWordStart(true);
+    }
+    if (!e.isVisibleWordEnd()) {
+        e.nextVisibleWordEnd(true);
+    }
+    start = s;
+    end = e;
+    return !start.isNull() && !end.isNull();
+}
+
+// The words from the one at (x1, y1) to the one at (x2, y2), in either order, as
+// "start\tend\ttext". Empty when no word is there.
+char *cre_view_select(cre_view *v, int x1, int y1, int x2, int y2) {
+    try {
+        v->view->checkRender();
+        ldomXPointerEx a0, a1, b0, b1;
+        if (!word_at(v->view, x1, y1, a0, a1)) {
+            return dup8(lString8::empty_str);
+        }
+        if (!word_at(v->view, x2, y2, b0, b1)) {
+            b0 = a0;
+            b1 = a1;
+        }
+        ldomXPointerEx start = a0.compare(b0) <= 0 ? a0 : b0;
+        ldomXPointerEx end = a1.compare(b1) >= 0 ? a1 : b1;
+        ldomXRange r(start, end);
+        lString32 text = r.getRangeText(' ');
+        flatten(text);
+        lString32 out = start.toString() + U"\t" + end.toString() + U"\t" + text;
+        return dup32(out);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// The text between two places, with spaces between paragraphs.
+char *cre_view_text_between(cre_view *v, const char *from, const char *to) {
+    try {
+        v->view->checkRender();
+        ldomDocument *doc = v->view->getDocument();
+        ldomXPointerEx a = doc->createXPointer(Utf8ToUnicode(from));
+        ldomXPointerEx b = doc->createXPointer(Utf8ToUnicode(to));
+        if (a.isNull() || b.isNull()) {
+            return dup8(lString8::empty_str);
+        }
+        ldomXRange r(a, b);
+        r.sort();
+        lString32 text = r.getRangeText(' ');
+        flatten(text);
+        return dup32(text);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// The boxes, one line of "x y width height" each in window pixels, that the text between two
+// places covers on the page shown. Empty when none of it is on the page.
+char *cre_view_boxes(cre_view *v, const char *from, const char *to) {
+    try {
+        v->view->checkRender();
+        ldomDocument *doc = v->view->getDocument();
+        ldomXPointerEx a = doc->createXPointer(Utf8ToUnicode(from));
+        ldomXPointerEx b = doc->createXPointer(Utf8ToUnicode(to));
+        lString32 out;
+        if (a.isNull() || b.isNull()) {
+            return dup32(out);
+        }
+        ldomXRange r(a, b);
+        r.sort();
+        LVArray<lvRect> rects;
+        r.getSegmentRects(rects);
+        for (int i = 0; i < rects.length(); i++) {
+            lvPoint tl = rects[i].topLeft();
+            lvPoint br = rects[i].bottomRight();
+            if (v->view->docToWindowPoint(tl, false, true) && v->view->docToWindowPoint(br, true, true)) {
+                out << lString32::itoa(tl.x) << U" " << lString32::itoa(tl.y) << U" "
+                    << lString32::itoa(br.x - tl.x) << U" " << lString32::itoa(br.y - tl.y) << U"\n";
+            }
+        }
+        return dup32(out);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// Move the end of a selection: `words` words on (or back, when negative, never before the first
+// word), or with `words` 0 to the end of the sentence, or of the next one when it already ends a
+// sentence. Gives "end\ttext" for the new selection, or empty when it did not change.
+char *cre_view_grow(cre_view *v, const char *from, const char *to, int words) {
+    try {
+        v->view->checkRender();
+        ldomDocument *doc = v->view->getDocument();
+        ldomXPointerEx a = doc->createXPointer(Utf8ToUnicode(from));
+        ldomXPointerEx b = doc->createXPointer(Utf8ToUnicode(to));
+        if (a.isNull() || b.isNull()) {
+            return dup8(lString8::empty_str);
+        }
+        ldomXPointerEx first = a;
+        if (!first.isVisibleWordEnd()) {
+            first.nextVisibleWordEnd(true);
+        }
+        ldomXPointerEx e = b;
+        if (words > 0) {
+            for (int i = 0; i < words && e.nextVisibleWordEnd(false); i++) {
+            }
+        } else if (words < 0) {
+            for (int i = 0; i < -words; i++) {
+                ldomXPointerEx back = e;
+                if (!back.prevVisibleWordEnd(false) || back.compare(first) < 0) {
+                    break;
+                }
+                e = back;
+            }
+        } else {
+            ldomXPointerEx s = e;
+            if (!s.thisSentenceEnd() || s.compare(e) <= 0) {
+                s = e;
+                if (!s.nextSentenceEnd()) {
+                    return dup8(lString8::empty_str);
+                }
+            }
+            e = s;
+        }
+        if (e.compare(b) == 0) {
+            return dup8(lString8::empty_str);
+        }
+        ldomXRange r(a, e);
+        lString32 text = r.getRangeText(' ');
+        flatten(text);
+        return dup32(e.toString() + U"\t" + text);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// Which of two places comes first in the book: -1, 0 or 1, or 0 when either is not found.
+int cre_view_compare(cre_view *v, const char *a, const char *b) {
+    try {
+        v->view->checkRender();
+        ldomDocument *doc = v->view->getDocument();
+        ldomXPointerEx x = doc->createXPointer(Utf8ToUnicode(a));
+        ldomXPointerEx y = doc->createXPointer(Utf8ToUnicode(b));
+        if (x.isNull() || y.isNull()) {
+            return 0;
+        }
+        int c = x.compare(y);
+        return c < 0 ? -1 : (c > 0 ? 1 : 0);
+    } catch (...) {
+        return 0;
+    }
+}
+
 char *cre_font_faces(void) {
     try {
         if (!fontMan) {
