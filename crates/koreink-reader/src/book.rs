@@ -399,9 +399,20 @@ impl Book {
     }
 
     /// Where the page starts.
-    #[cfg(test)]
     pub fn position(&mut self) -> Option<String> {
         self.view.position()
+    }
+
+    /// The page, from 0, that holds `place`.
+    pub fn page_at(&mut self, place: &str) -> Option<usize> {
+        self.view.page_of(place)
+    }
+
+    /// How far into the book the page is, 0 to 1, as KOReader counts it: the page, from 1, out
+    /// of the pages.
+    pub fn fraction(&mut self) -> f64 {
+        let pages = self.pages().max(1);
+        ((self.page() + 1) as f64 / pages as f64).clamp(0.0, 1.0)
     }
 
     /// Write the place if it changed and the file may be written. Returns false on failure.

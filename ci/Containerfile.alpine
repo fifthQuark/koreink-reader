@@ -4,5 +4,5 @@ FROM docker.io/library/alpine:3.24
 RUN apk add --no-cache \
         rust cargo rust-clippy rustfmt pkgconf musl-dev g++ git \
         freetype-dev harfbuzz-dev fribidi-dev utf8proc-dev \
-        zlib-dev zstd-dev xxhash-dev libpng-dev libjpeg-turbo-dev libwebp-dev giflib-dev \
+        zlib-dev zstd-dev xxhash-dev libpng-dev libjpeg-turbo-dev libwebp-dev giflib-dev curl-dev \
         python3 font-dejavu gtk4.0-dev
