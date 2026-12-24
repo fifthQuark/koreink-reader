@@ -4,8 +4,9 @@
 CREngine, the book engine KOReader uses, taken unmodified at the commit of a KOReader release. Its design is in Kore
 Ink's `docs/07-readers.md` and `docs/17-reader.md`.
 
-Status: just started, milestone M4R. The engine builds from Rust and opens, pages, draws and keeps positions in a
-test book; there is no reading window yet.
+Status: milestone M4R. The reader opens EPUB and other books with CREngine, turns pages, keeps the place in KOReader's
+notes format, and has its menu: Contents, Search, Go to and the slider at the top; Text, Spacing, Page and Style at the
+bottom, kept for this book or all books. Notes, page pictures, bookmarks, dictionaries and More are still to come.
 
 ## Building
 
@@ -18,6 +19,11 @@ never modified:
 
 `scripts/ci.sh` needs `podman`. With the libraries in `ci/Containerfile.*` installed, `scripts/check.sh` works directly.
 Test books are written by `scripts/make-test-books.py`.
+
+## Icons
+
+The icons in `crates/koreink-reader/icons` are from [Phosphor Icons](https://phosphoricons.com) 2.1.1, bold weight,
+under the MIT license (`crates/koreink-reader/icons/LICENSE`), the same set Kore Ink's shell uses.
 
 ## License
 

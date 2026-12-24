@@ -36,6 +36,10 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
     assert!(engine.font_count() >= 1);
     assert!(engine.latest_dom_version() >= 20_200_223);
 
+    let faces = engine.font_faces();
+    assert!(faces.iter().any(|f| f == "DejaVu Sans"), "{faces:?}");
+    engine.set_gamma_index(15).unwrap();
+
     let mut view = engine.view(600, 800).unwrap();
     view.set_string(prop::FONT_FACE, "DejaVu Sans").unwrap();
     view.set_int(prop::FONT_SIZE, 22).unwrap();
@@ -56,6 +60,25 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
     assert_eq!(view.chapter().as_deref(), Some("Chapter 5"));
     view.go_to_page(0).unwrap();
     assert_eq!(view.chapter().as_deref(), Some("Chapter 1"));
+
+    // The contents, with each chapter's page, and finding its place again.
+    let toc = view.toc();
+    assert_eq!(toc.len(), 5, "{toc:?}");
+    assert_eq!(toc[0].title, "Chapter 1");
+    assert_eq!((toc[0].level, toc[0].page), (1, 0));
+    assert!(toc.windows(2).all(|w| w[0].page <= w[1].page), "{toc:?}");
+    assert_eq!(view.page_of(&toc[4].place), Some(toc[4].page));
+    view.go_to_position(&toc[4].place).unwrap();
+    assert_eq!(view.chapter().as_deref(), Some("Chapter 5"));
+
+    // Searching the whole book, ignoring case.
+    let found = view.find("marker5", 10, true);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].page, toc[4].page.max(found[0].page));
+    assert!(found[0].words.contains("Marker5"), "{found:?}");
+    assert_eq!(view.page_of(&found[0].place), Some(found[0].page));
+    assert!(view.find("no such words anywhere", 10, true).is_empty());
+    assert!(view.find("", 10, true).is_empty());
 
     // Drawing: dark text on a light page, every pixel opaque.
     let mut pixels = vec![0u32; 600 * 800];

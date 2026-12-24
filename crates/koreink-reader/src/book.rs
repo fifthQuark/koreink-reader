@@ -4,38 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use cre_sys::{Engine, View, prop};
+use cre_sys::{Engine, Found, TocEntry, View, prop};
+
+use crate::settings::Settings;
 use sdr::{Table, Value};
-
-/// How the page looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Look {
-    /// Text size in pixels.
-    pub font_px: i32,
-    /// Side margins in pixels.
-    pub side: i32,
-    /// Top margin in pixels.
-    pub top: i32,
-    /// Bottom margin in pixels, above the status line.
-    pub bottom: i32,
-    /// White text on black.
-    pub dark: bool,
-}
-
-impl Look {
-    /// The default look for a page of this size: about 34 lines, margins as in the design.
-    pub fn for_size(width: usize, height: usize, dark: bool) -> Look {
-        let h = i32::try_from(height).unwrap_or(800);
-        let w = i32::try_from(width).unwrap_or(600);
-        Look {
-            font_px: (h / 34).max(12),
-            side: w * 3 / 40,
-            top: h / 20,
-            bottom: h / 80,
-            dark,
-        }
-    }
-}
 
 /// The reader's own notes folder, used while notes are not shared with KOReader (docs/07).
 pub fn notes_root() -> PathBuf {
@@ -97,7 +69,18 @@ pub struct Book {
     pixels: Vec<u32>,
     drawn: bool,
     dark: bool,
+    /// How the page looks now.
+    settings: Settings,
+    /// The contents, worked out again when pages change.
+    toc: Option<Vec<TocEntry>>,
+    /// Where reading stopped last time, as the book opened.
+    last_read: Option<String>,
+    /// Where the page was before the last jump, for Back to where I was.
+    before_jump: Option<String>,
 }
+
+/// The reader's own choice of font when none is chosen.
+pub const DEFAULT_FONT: &str = "Literata";
 
 /// Why a book did not open.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,7 +93,8 @@ impl Book {
         path: &Path,
         width: usize,
         height: usize,
-        look: Look,
+        all_books: &Settings,
+        dark: bool,
         notes_root: Option<&Path>,
     ) -> Result<Book, CannotOpen> {
         let latest = engine.latest_dom_version();
@@ -140,9 +124,14 @@ impl Book {
             },
             pixels: Vec::new(),
             drawn: false,
-            dark: look.dark,
+            dark,
+            settings: Settings::default(),
+            toc: None,
+            last_read: None,
+            before_jump: None,
         };
-        book.apply(look);
+        let settings = all_books.with_book(&book.notes.table);
+        book.set_look(&settings);
         book.view.open(&path).map_err(|_| CannotOpen)?;
         if book.notes.table.number("cre_dom_version").is_none() {
             book.notes
@@ -151,22 +140,159 @@ impl Book {
         }
         if let Some(x) = book.notes.table.text("last_xpointer").map(str::to_owned) {
             let _ = book.view.go_to_position(&x);
+            book.last_read = Some(x);
         }
         Ok(book)
     }
 
-    fn apply(&mut self, look: Look) {
+    /// Set how the page looks, keeping the same words on the page. Changes show at the next draw.
+    fn set_look(&mut self, s: &Settings) {
+        let (w, h) = self.view.size();
+        let (top, bottom) = s.top_bottom_px(h);
+        let side = s.side_px(w);
         let v = &mut self.view;
-        let _ = v.set_string(prop::FONT_FACE, "Literata");
-        let _ = v.set_int(prop::FONT_SIZE, look.font_px);
-        let _ = v.set_int(prop::MARGIN_LEFT, look.side);
-        let _ = v.set_int(prop::MARGIN_RIGHT, look.side);
-        let _ = v.set_int(prop::MARGIN_TOP, look.top);
-        let _ = v.set_int(prop::MARGIN_BOTTOM, look.bottom);
-        // Dark mode turns the drawn page over, as KOReader's night mode does, so book styles with
-        // their own colors still read.
-        self.dark = look.dark;
+        let _ = v.set_string(prop::FONT_FACE, s.font.as_deref().unwrap_or(DEFAULT_FONT));
+        let _ = v.set_int(prop::FONT_SIZE, s.font_px(h));
+        let _ = v.set_int(prop::FONT_WEIGHT, s.weight_value());
+        let _ = v.set_int(
+            prop::LINE_SPACING,
+            i32::try_from(s.line_spacing).unwrap_or(100),
+        );
+        let _ = v.set_int(prop::WORD_SPACING, s.word_spacing_percent());
+        let _ = v.set_int(prop::MARGIN_LEFT, side);
+        let _ = v.set_int(prop::MARGIN_RIGHT, side);
+        let _ = v.set_int(prop::MARGIN_TOP, top);
+        let _ = v.set_int(prop::MARGIN_BOTTOM, bottom);
+        let _ = v.set_int(prop::BOOK_STYLES, i32::from(s.book_styles));
+        let _ = v.set_int(prop::BOOK_FONTS, i32::from(s.book_fonts));
+        let _ = v.set_int(prop::HYPHENATION, i32::from(s.hyphenation));
+        let _ = v.set_gamma_index(s.contrast.gamma_index());
+        self.settings = s.clone();
+        self.toc = None;
         self.drawn = false;
+    }
+
+    /// Change how the page looks. With `this_book`, the choice is kept in the book's notes;
+    /// otherwise the book's own choices are dropped and it follows all books.
+    pub fn change_look(&mut self, s: &Settings, this_book: bool) {
+        let here = self.view.position();
+        self.set_look(s);
+        if this_book {
+            s.write_book(&mut self.notes.table);
+        } else {
+            Settings::clear_book(&mut self.notes.table);
+        }
+        self.notes.changed = true;
+        if let Some(x) = here {
+            let _ = self.view.go_to_position(&x);
+        }
+        self.remember();
+    }
+
+    /// How the page looks now.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// The fonts to choose from.
+    pub fn fonts(&self) -> Vec<String> {
+        self.view.font_faces()
+    }
+
+    /// The contents, with page numbers from 0 for the pages as they are now.
+    pub fn toc(&mut self) -> &[TocEntry] {
+        if self.toc.is_none() {
+            self.toc = Some(self.view.toc());
+        }
+        self.toc.as_deref().unwrap_or(&[])
+    }
+
+    /// The entry of the contents the page is in: the last one starting on or before it.
+    pub fn toc_index_at(&mut self, page: usize) -> Option<usize> {
+        self.toc().iter().rposition(|e| e.page <= page)
+    }
+
+    /// The start pages of the chapter the page is in and of the next one (or the end).
+    pub fn chapter_bounds(&mut self) -> (usize, usize) {
+        let page = self.view.page();
+        let pages = self.view.page_count();
+        let toc = self.toc().to_vec();
+        let start = toc
+            .iter()
+            .rev()
+            .find(|e| e.page <= page)
+            .map_or(0, |e| e.page);
+        let next = toc.iter().find(|e| e.page > page).map_or(pages, |e| e.page);
+        (start, next)
+    }
+
+    /// Search the whole book. At most `most` places.
+    pub fn find(&mut self, words: &str, most: usize) -> Vec<Found> {
+        let here = self.view.position();
+        let found = self.view.find(words, most, true);
+        // Searching does not move the page, but keep the place to be sure.
+        if let Some(x) = here {
+            let _ = self.view.go_to_position(&x);
+        }
+        found
+    }
+
+    /// Go to page `page`, from 0, as a jump that Back to where I was can undo.
+    pub fn jump_to_page(&mut self, page: usize) -> bool {
+        let page = page.min(self.view.page_count().saturating_sub(1));
+        if page == self.view.page() {
+            return false;
+        }
+        self.before_jump = self.view.position();
+        if self.view.go_to_page(page).is_err() {
+            return false;
+        }
+        self.drawn = false;
+        self.remember();
+        true
+    }
+
+    /// Go to a place in the book, as a jump.
+    pub fn jump_to_place(&mut self, place: &str) -> bool {
+        let before = self.view.position();
+        if self.view.go_to_position(place).is_err() {
+            return false;
+        }
+        self.before_jump = before;
+        self.drawn = false;
+        self.remember();
+        true
+    }
+
+    /// The page, from 0, before the last jump.
+    pub fn before_jump_page(&mut self) -> Option<usize> {
+        let x = self.before_jump.clone()?;
+        self.view.page_of(&x)
+    }
+
+    /// Go back to where the page was before the last jump; that place becomes the one to go
+    /// back to.
+    pub fn jump_back(&mut self) -> bool {
+        let Some(x) = self.before_jump.clone() else {
+            return false;
+        };
+        self.jump_to_place(&x)
+    }
+
+    /// The page, from 0, where reading stopped last time.
+    pub fn last_read_page(&mut self) -> Option<usize> {
+        let x = self.last_read.clone()?;
+        self.view.page_of(&x)
+    }
+
+    /// The page shown, from 0.
+    pub fn page(&mut self) -> usize {
+        self.view.page()
+    }
+
+    /// The number of pages.
+    pub fn pages(&mut self) -> usize {
+        self.view.page_count()
     }
 
     /// Dark mode on or off. The menu will use it; the tests do now.
@@ -185,10 +311,12 @@ impl Book {
         }
         let here = self.view.position();
         let _ = self.view.resize(width, height);
+        // Sizes in pixels follow the page.
+        let s = self.settings.clone();
+        self.set_look(&s);
         if let Some(x) = here {
             let _ = self.view.go_to_position(&x);
         }
-        self.drawn = false;
         // The saved place stays where reading was; the page numbers follow the new size.
         if self.notes.table.text("last_xpointer").is_some() {
             self.count_pages();
@@ -320,8 +448,8 @@ mod tests {
         t.set_field("koreader_only", Value::text("kept"));
         sdr::file::save(&file, &Value::Table(t)).unwrap_or_else(|e| panic!("{e}"));
 
-        let look = Look::for_size(600, 800, false);
-        let mut b = Book::open(engine, &book_file(), 600, 800, look, Some(&root))
+        let all = Settings::default();
+        let mut b = Book::open(engine, &book_file(), 600, 800, &all, false, Some(&root))
             .unwrap_or_else(|_| panic!("open"));
         assert_eq!(b.notes_file(), file);
         let (page, pages) = b.page_of();
@@ -361,7 +489,6 @@ mod tests {
 
         // A new size keeps the first words on the page.
         b.turn(3);
-        let here = b.position();
         let words: Vec<String> = b
             .view
             .page_text()
@@ -372,6 +499,42 @@ mod tests {
         b.resize(500, 700);
         let text = b.view.page_text();
         assert!(text.contains(&words.join(" ")), "{words:?} not in {text:?}");
+
+        // Contents, jumps and Back to where I was.
+        assert_eq!(b.toc().len(), 5);
+        let at = b.page();
+        let ch5 = b.toc()[4].page;
+        assert!(b.jump_to_page(ch5));
+        assert_eq!(b.chapter().as_deref(), Some("Chapter 5"));
+        assert_eq!(b.before_jump_page(), Some(at));
+        assert!(b.jump_back());
+        assert_eq!(b.page(), at);
+        assert_eq!(b.before_jump_page(), Some(ch5));
+        assert!(b.last_read_page().is_some());
+        assert_eq!(b.find("Marker5", 10).len(), 1);
+        assert_eq!(b.page(), at, "searching does not move the page");
+        let (start, next) = b.chapter_bounds();
+        assert!(start <= at && at < next, "{start} {at} {next}");
+
+        // A bigger text for this book only: more pages, kept under KOReader's name, same place.
+        let pages_before = b.pages();
+        let here = b.position();
+        let bigger = Settings {
+            size: 20,
+            ..b.settings().clone()
+        };
+        b.change_look(&bigger, true);
+        assert!(b.pages() > pages_before, "{} > {pages_before}", b.pages());
+        assert_eq!(b.settings().size, 20);
+        assert_eq!(b.notes.table.number("copt_font_size"), Some(20.0));
+        let words = here.unwrap_or_default();
+        assert!(b.position().is_some_and(|p| !p.is_empty()) && !words.is_empty());
+        // Back to all books: the book's own choice is gone.
+        b.change_look(&Settings::default(), false);
+        assert_eq!(b.notes.table.number("copt_font_size"), None);
+        assert_eq!(b.pages(), pages_before);
+        assert!(b.jump_back());
+        let here = b.position();
 
         assert!(b.save());
         let Ok(Some(Value::Table(back))) = sdr::file::load(&file) else {
