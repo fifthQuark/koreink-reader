@@ -9,6 +9,8 @@
 
 mod book;
 mod control;
+mod dict;
+mod dict_ui;
 mod links_ui;
 mod marks;
 mod marks_ui;
@@ -125,6 +127,8 @@ struct Reader {
     marking: marks_ui::Marking,
     /// Back after following a link.
     linking: links_ui::Linking,
+    /// The word looked up.
+    looking: dict_ui::Looking,
 }
 
 impl Reader {
@@ -195,8 +199,11 @@ impl Reader {
             return;
         }
         // While text is selected they grow or shrink it by a word.
+        // A definition takes them to step through it.
         if self.selecting() {
-            self.grow_selection(n);
+            if !self.lookup_turn(n) {
+                self.grow_selection(n);
+            }
             return;
         }
         let turned = self.book.borrow_mut().as_mut().is_some_and(|b| b.turn(n));
@@ -560,6 +567,7 @@ fn main() -> glib::ExitCode {
         fetch_due: Cell::new(false),
         marking: marks_ui::Marking::new(),
         linking: links_ui::Linking::new(),
+        looking: dict_ui::Looking::new(),
     });
     reader.message.set_visible(false);
     reader.message.set_vexpand(true);

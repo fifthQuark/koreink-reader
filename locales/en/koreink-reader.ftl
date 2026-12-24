@@ -274,3 +274,26 @@ reader-link-back = Back to Page { $page }
 reader-link-web = This link goes to { $address }, outside the book.
 # Button on that panel: copy the address.
 reader-link-copy = Copy Address
+# Look-up panel: the previous and next dictionary, for screen readers.
+reader-dict-previous = Previous Dictionary
+reader-dict-next = Next Dictionary
+# Look-up panel, when the definition is for another form of the word. { $word } is that form.
+reader-dict-shown-for = Showing { $word }
+# Look-up panel when no dictionary is installed.
+reader-dict-none-installed = No dictionary is installed yet. You can add one in Settings > Dictionaries.
+# Look-up panel when the word is in none of them. { $word } is the word held.
+reader-dict-not-found = { $word } is not in your dictionaries.
+# Look-up panel button: this book's dictionaries.
+reader-dictionaries = Dictionaries
+# Page title, and its row in More.
+reader-book-dictionaries = Dictionaries for This Book
+# Under that title.
+reader-book-dictionaries-about = Words are looked up in this order. Move one up to look in it first for this book. Settings > Dictionaries has the order for all books.
+# How many words a dictionary has. { $words } is a number.
+reader-dict-words = { $words } words
+# Under a dictionary turned off in Settings.
+reader-dict-off = Off in Settings
+# Button on each dictionary, for screen readers.
+reader-dict-up = Move Up
+# Button: drop this book's own order.
+reader-dict-use-kore-ink = Use the Order for All Books

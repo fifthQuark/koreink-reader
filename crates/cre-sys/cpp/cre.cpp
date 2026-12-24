@@ -253,6 +253,15 @@ char *cre_view_authors(cre_view *v) {
     }
 }
 
+// The book's language as its metadata gives it, such as "en" or "he-IL".
+char *cre_view_language(cre_view *v) {
+    try {
+        return dup32(v->view->getLanguage());
+    } catch (...) {
+        return nullptr;
+    }
+}
+
 // Words on the current page, for search checks and the label of a highlight.
 char *cre_view_page_text(cre_view *v) {
     try {

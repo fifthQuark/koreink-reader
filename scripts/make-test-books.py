@@ -123,7 +123,44 @@ def links() -> None:
                        compress_type=zipfile.ZIP_DEFLATED)
 
 
+def stardict(folder: str, name: str, kind: str, entries: dict) -> None:
+    """A tiny StarDict dictionary in tests/dict/<folder>: .ifo, .idx and .dict, written here."""
+    out = ROOT.parent / "dict" / folder
+    out.mkdir(parents=True, exist_ok=True)
+    # StarDict sorts by ASCII case-folded bytes, then by bytes.
+    words = sorted(entries, key=lambda w: (w.encode().lower(), w.encode()))
+    data = b""
+    index = b""
+    for w in words:
+        body = entries[w].encode()
+        index += w.encode() + b"\0" + len(data).to_bytes(4, "big") + len(body).to_bytes(4, "big")
+        data += body
+    (out / f"{folder}.dict").write_bytes(data)
+    (out / f"{folder}.idx").write_bytes(index)
+    (out / f"{folder}.ifo").write_text(
+        "StarDict's dict ifo file\nversion=2.4.2\n"
+        f"bookname={name}\nwordcount={len(words)}\nidxfilesize={len(index)}\n"
+        f"sametypesequence={kind}\ndescription=Written for Kore Ink Reader's tests. CC0.\n")
+
+
+def dictionaries() -> None:
+    stardict("sea-words", "Sea Words", "m", {
+        "quay": "noun. A hard edge beside the water where boats tie up, load and unload.\nSaid like \"key\".",
+        "tide": "noun. The rise and fall of the sea, twice a day.",
+        "keeper": "noun. Someone who looks after a place, such as a lighthouse.",
+    })
+    stardict("harbor-terms", "Harbor Terms", "h", {
+        "quay": "<b>quay</b> <i>(n.)</i><br>A landing place built along the water.",
+        "gull": "<b>gull</b><br>A sea bird &amp; a loud one.",
+    })
+    stardict("hebrew-words", "Hebrew Words", "m", {
+        "ספר": "שם עצם. דפים כתובים הכרוכים יחד.",
+        "ים": "שם עצם. מים מלוחים רבים.",
+    })
+
+
 if __name__ == "__main__":
     ROOT.mkdir(parents=True, exist_ok=True)
     plain()
     links()
+    dictionaries()

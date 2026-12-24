@@ -84,6 +84,7 @@ mod ffi {
         pub fn cre_view_compare(v: *mut View, a: *const c_char, b: *const c_char) -> c_int;
         pub fn cre_view_link_at(v: *mut View, x: c_int, y: c_int) -> *mut c_char;
         pub fn cre_view_set_css(v: *mut View, css: *const c_char) -> c_int;
+        pub fn cre_view_language(v: *mut View) -> *mut c_char;
         pub fn cre_font_faces() -> *mut c_char;
         pub fn cre_set_gamma_index(index: c_int) -> c_int;
     }
@@ -474,6 +475,16 @@ impl View<'_> {
     pub fn chapter(&mut self) -> Option<String> {
         // SAFETY: `self.raw` is a live view.
         owned(unsafe { ffi::cre_view_chapter(self.raw) }).filter(|s| !s.is_empty())
+    }
+
+    /// The book's language, as its metadata gives it, such as `en` or `he-IL`. Empty when
+    /// unknown.
+    pub fn language(&mut self) -> String {
+        // SAFETY: `self.raw` is a live view.
+        owned(unsafe { ffi::cre_view_language(self.raw) })
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
     }
 
     /// The book's authors.

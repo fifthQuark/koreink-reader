@@ -551,6 +551,47 @@ impl Book {
         })
     }
 
+    /// The book's language, such as `en`.
+    pub fn language(&mut self) -> String {
+        self.view.language()
+    }
+
+    /// The dictionaries this book puts first, by name, as KOReader keeps them
+    /// (`preferred_dictionaries`).
+    pub fn dictionaries(&self) -> Vec<String> {
+        self.notes
+            .table
+            .table("preferred_dictionaries")
+            .map(|t| {
+                t.array()
+                    .into_iter()
+                    .filter_map(|v| match v {
+                        Value::Str(s) => String::from_utf8(s.clone()).ok(),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Set the dictionaries this book puts first; empty follows Kore Ink's order.
+    pub fn set_dictionaries(&mut self, names: &[String]) {
+        if names.is_empty() {
+            self.notes
+                .table
+                .set_field("preferred_dictionaries", Value::Nil);
+        } else {
+            let mut list = Table::new();
+            for (i, n) in names.iter().enumerate() {
+                list.set(sdr::Key::Number((i + 1) as f64), Value::text(n));
+            }
+            self.notes
+                .table
+                .set_field("preferred_dictionaries", Value::Table(list));
+        }
+        self.notes.changed = true;
+    }
+
     /// The link at a point of the page, in pixels.
     pub fn link_at(&mut self, x: i32, y: i32) -> Option<Link> {
         self.view.link_at(x, y)

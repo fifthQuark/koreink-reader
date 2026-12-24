@@ -77,6 +77,10 @@ impl Reader {
         let r = Rc::clone(self);
         row.connect_clicked(move |_| r.show_sync(None));
         group.append(&row);
+        let row = row_button(&m, &self.text.tr("reader-book-dictionaries"), "");
+        let r = Rc::clone(self);
+        row.connect_clicked(move |_| r.show_book_dictionaries(true));
+        group.append(&row);
         page.append(&group);
         self.close_menu();
         self.show_page(MORE, &page);
