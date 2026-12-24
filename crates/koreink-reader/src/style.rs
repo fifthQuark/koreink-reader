@@ -72,6 +72,57 @@ fn number(json: &str, key: &str) -> Option<i32> {
     rest[..end].parse().ok()
 }
 
+/// The font for books that Kore Ink offers readers, and whether books are in bold (Kore Ink's
+/// docs/15, Settings > Fonts). The built-in reader follows it unless a font is chosen in its menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offered {
+    /// Font family.
+    pub font: String,
+    /// Books in bold.
+    pub bold: bool,
+}
+
+/// What Kore Ink offers now, or Literata when it offers nothing.
+pub fn offered() -> Offered {
+    cache_dir()
+        .and_then(|d| std::fs::read_to_string(d.join("theme.json")).ok())
+        .map(|j| offered_from(&j))
+        .unwrap_or_else(|| offered_from(""))
+}
+
+fn offered_from(json: &str) -> Offered {
+    let font = text_value(json, "reading_font").filter(|f| {
+        !f.is_empty()
+            && f.chars().count() <= 64
+            && f.chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+    });
+    let bold = font.is_some() && word(json, "reading_bold") == Some("true");
+    Offered {
+        font: font.unwrap_or_else(|| crate::book::DEFAULT_FONT.to_owned()),
+        bold,
+    }
+}
+
+/// The text after `"key":` in `json`, when it is a string with no escapes.
+fn text_value(json: &str, key: &str) -> Option<String> {
+    let pat = format!("\"{key}\":");
+    let rest = json[json.find(&pat)? + pat.len()..].trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let value = &rest[..rest.find('"')?];
+    (!value.contains('\\')).then(|| value.to_owned())
+}
+
+/// The bare word after `"key":` in `json`, such as `true` or `null`.
+fn word<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("\"{key}\":");
+    let rest = json[json.find(&pat)? + pat.len()..].trim_start();
+    let end = rest
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
 fn cache_dir() -> Option<PathBuf> {
     std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
@@ -211,6 +262,21 @@ window.koreink button, window.koreink entry {{ color: {fg}; font-weight: 400; }}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_offered_font_from_kore_inks_theme() {
+        let o = offered_from("{\n  \"reading_font\": \"Bitter\",\n  \"reading_bold\": true\n}");
+        assert_eq!(o.font, "Bitter");
+        assert!(o.bold);
+        let o = offered_from("{ \"reading_font\": null, \"reading_bold\": true }");
+        assert_eq!(o.font, "Literata");
+        assert!(!o.bold, "bold only comes with an offered font");
+        assert_eq!(
+            offered_from("{ \"reading_font\": \"x;} *{\" }").font,
+            "Literata"
+        );
+        assert_eq!(offered_from("").font, "Literata");
+    }
 
     #[test]
     fn numbers_and_colors_from_kore_inks_theme() {

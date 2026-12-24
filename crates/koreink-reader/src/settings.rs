@@ -401,13 +401,15 @@ impl Settings {
         }
     }
 
-    /// The engine's font weight: 400 and the thickness steps.
-    pub fn weight_value(&self) -> i32 {
+    /// The engine's font weight: 400, or 700 when Kore Ink offers books in bold, and the
+    /// thickness steps.
+    pub fn weight_value(&self, bold: bool) -> i32 {
+        let base = if bold { 700.0 } else { 400.0 };
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "a weight between 300 and 700"
+            reason = "a weight between 100 and 900"
         )]
-        let w = (400.0 + self.weight * 100.0).round() as i32;
+        let w = (base + self.weight * 100.0).round().clamp(100.0, 900.0) as i32;
         w
     }
 }
@@ -506,8 +508,11 @@ mod tests {
             47
         );
         assert_eq!(s.side_px(600), 45);
-        assert_eq!(s.weight_value(), 400);
-        assert_eq!(Settings { weight: 3.0, ..s }.weight_value(), 700);
+        assert_eq!(s.weight_value(false), 400);
+        assert_eq!(s.weight_value(true), 700);
+        let thicker = Settings { weight: 3.0, ..s };
+        assert_eq!(thicker.weight_value(false), 700);
+        assert_eq!(thicker.weight_value(true), 900);
     }
 
     #[test]
