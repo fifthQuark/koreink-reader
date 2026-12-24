@@ -581,7 +581,7 @@ impl Reader {
                 name.set_hexpand(true);
                 inside.append(&name);
                 inside.append(&label(
-                    s.font.as_deref().unwrap_or(crate::book::DEFAULT_FONT),
+                    s.font.as_deref().unwrap_or(&crate::style::offered().font),
                     &[],
                 ));
                 inside.append(&parts::icon("caret-right", m.touch / 2));
@@ -783,11 +783,12 @@ impl Reader {
         ));
         let mut rows: Vec<gtk::Widget> = Vec::new();
         let mut current = 0;
+        let usual = crate::style::offered().font;
         let mut names: Vec<Option<String>> = vec![None];
         names.extend(fonts.into_iter().map(Some));
         for (i, f) in names.into_iter().enumerate() {
             let shown = match &f {
-                None => self.text.font_default(crate::book::DEFAULT_FONT),
+                None => self.text.font_default(&usual),
                 Some(n) => n.clone(),
             };
             let b = parts::button(&shown, &["ki-row"]);
@@ -795,7 +796,7 @@ impl Reader {
             if let Some(l) = b.child().and_downcast::<gtk::Label>() {
                 l.set_xalign(0.0);
                 // Each name in its own font.
-                let face = f.as_deref().unwrap_or(crate::book::DEFAULT_FONT);
+                let face = f.as_deref().unwrap_or(&usual);
                 let attrs = gtk::pango::AttrList::new();
                 attrs.insert(gtk::pango::AttrString::new_family(face));
                 l.set_attributes(Some(&attrs));

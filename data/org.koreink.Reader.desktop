@@ -13,3 +13,5 @@ Terminal=false
 Categories=Office;Viewer;
 MimeType=application/epub+zip;
 StartupNotify=false
+# Follows the font for books offered in Kore Ink's Settings > Fonts (Kore Ink's docs/15).
+X-KoreInk-ReadingFont=true

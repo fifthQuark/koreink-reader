@@ -79,7 +79,7 @@ pub struct Book {
     before_jump: Option<String>,
 }
 
-/// The reader's own choice of font when none is chosen.
+/// The font for books when none is chosen in the menu and Kore Ink offers none.
 pub const DEFAULT_FONT: &str = "Literata";
 
 /// Why a book did not open.
@@ -151,9 +151,11 @@ impl Book {
         let (top, bottom) = s.top_bottom_px(h);
         let side = s.side_px(w);
         let v = &mut self.view;
-        let _ = v.set_string(prop::FONT_FACE, s.font.as_deref().unwrap_or(DEFAULT_FONT));
+        // A font chosen in the menu, else the one Kore Ink offers (Settings > Fonts).
+        let offered = crate::style::offered();
+        let _ = v.set_string(prop::FONT_FACE, s.font.as_deref().unwrap_or(&offered.font));
         let _ = v.set_int(prop::FONT_SIZE, s.font_px(h));
-        let _ = v.set_int(prop::FONT_WEIGHT, s.weight_value());
+        let _ = v.set_int(prop::FONT_WEIGHT, s.weight_value(offered.bold));
         let _ = v.set_int(
             prop::LINE_SPACING,
             i32::try_from(s.line_spacing).unwrap_or(100),
