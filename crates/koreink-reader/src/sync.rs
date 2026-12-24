@@ -35,6 +35,8 @@ pub struct Account {
     pub device_id: String,
     /// Sync is on.
     pub on: bool,
+    /// The server also speaks CrossPoint Sync's API, so it can forget a book.
+    pub extended: bool,
 }
 
 /// A place another device saved.
@@ -98,6 +100,7 @@ impl Account {
                 "key" => a.key = v,
                 "device_id" => a.device_id = v,
                 "on" => a.on = v == "true",
+                "extended" => a.extended = v == "true",
                 _ => {}
             }
         }
@@ -111,8 +114,8 @@ impl Account {
             std::fs::create_dir_all(d)?;
         }
         let text = format!(
-            "server = {}\nuser = {}\nkey = {}\ndevice_id = {}\non = {}\n",
-            self.server, self.user, self.key, self.device_id, self.on
+            "server = {}\nuser = {}\nkey = {}\ndevice_id = {}\non = {}\nextended = {}\n",
+            self.server, self.user, self.key, self.device_id, self.on, self.extended
         );
         let tmp = p.with_extension("conf.new");
         std::fs::write(&tmp, text)?;
@@ -180,6 +183,27 @@ impl Account {
             200 => Ok(parse_remote(&body)),
             401 | 403 => Err(SyncError::Unauthorized),
             404 => Ok(None),
+            c => Err(SyncError::Server(c)),
+        }
+    }
+
+    /// True when the server can forget a book, as CrossPoint Sync can.
+    pub fn can_forget(&self) -> bool {
+        self.signed_in() && self.extended
+    }
+
+    /// Whether the server speaks CrossPoint Sync's API as well, asked once after signing in.
+    pub fn speaks_extended(&self) -> bool {
+        matches!(self.request("GET", "/api/v1/progress", None), Ok((200, _)))
+    }
+
+    /// Ask CrossPoint Sync to forget `document`: its place on every device, its highlights,
+    /// notes and statistics. Only CrossPoint Sync can; KOReader's own server keeps places.
+    pub fn forget(&self, document: &str) -> Result<(), SyncError> {
+        let (code, _) = self.request("DELETE", &format!("/api/v1/progress/{document}"), None)?;
+        match code {
+            200..=204 | 404 => Ok(()),
+            401 | 403 => Err(SyncError::Unauthorized),
             c => Err(SyncError::Server(c)),
         }
     }
@@ -352,12 +376,14 @@ mod tests {
             key: "abc".into(),
             device_id: "d1".into(),
             on: true,
+            extended: true,
         };
         let text = format!(
-            "server = {}\nuser = {}\nkey = {}\ndevice_id = {}\non = {}\n",
-            a.server, a.user, a.key, a.device_id, a.on
+            "server = {}\nuser = {}\nkey = {}\ndevice_id = {}\non = {}\nextended = {}\n",
+            a.server, a.user, a.key, a.device_id, a.on, a.extended
         );
         assert_eq!(Account::parse(&text), a);
         assert!(a.signed_in());
+        assert!(a.can_forget());
     }
 }

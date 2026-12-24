@@ -278,18 +278,20 @@ impl Reader {
         glib::spawn_future_local(async move {
             let check = a.clone();
             let result = gtk::gio::spawn_blocking(move || {
-                if making {
+                let checked = if making {
                     check.create().and_then(|()| check.check())
                 } else {
                     check.check()
-                }
+                };
+                checked.map(|()| check.speaks_extended())
             })
             .await
             .unwrap_or(Err(SyncError::Offline(String::new())));
             match result {
-                Ok(()) => {
+                Ok(extended) => {
                     let mut kept = a;
                     kept.on = true;
+                    kept.extended = extended;
                     let _ = kept.save();
                     *r.sync.borrow_mut() = kept;
                     r.fetch_place();

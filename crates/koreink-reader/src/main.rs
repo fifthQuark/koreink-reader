@@ -443,7 +443,27 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     }
 }
 
+/// `koreink-reader --forget-from-sync FILE`: Kore Ink's Delete Now asks this, with the book's
+/// file, when the person ticks the box to remove it from CrossPoint Sync too. Exits with
+/// failure when it could not.
+fn forget_from_sync(file: &std::path::Path) -> glib::ExitCode {
+    let a = sync::Account::load();
+    let done = a.can_forget() && sync::document_id(file).is_some_and(|doc| a.forget(&doc).is_ok());
+    if done {
+        glib::ExitCode::SUCCESS
+    } else {
+        eprintln!("koreink-reader: the book could not be removed from the sync server");
+        glib::ExitCode::FAILURE
+    }
+}
+
 fn main() -> glib::ExitCode {
+    let mut first = std::env::args_os().skip(1);
+    if first.next().as_deref() == Some(std::ffi::OsStr::new("--forget-from-sync")) {
+        return first.next().map_or(glib::ExitCode::FAILURE, |f| {
+            forget_from_sync(std::path::Path::new(&f))
+        });
+    }
     let options = options();
     if gtk::init().is_err() {
         // No display to show the book on; GTK has already said why.
