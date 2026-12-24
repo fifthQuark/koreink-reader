@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Kore Ink chooses readers by MimeType (Kore Ink's docs/07). EPUB only until the reader passes
+# docs/07's checks; the engine reads more, which can be added type by type.
+[Desktop Entry]
+Type=Application
+Name=Kore Ink Reader
+Name[ja]=Kore Ink リーダー
+Comment=Read books
+Comment[ja]=本を読む
+Exec=koreink-reader %f
+Icon=org.koreink.Reader
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/epub+zip;
+StartupNotify=false

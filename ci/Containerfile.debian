@@ -5,5 +5,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         rustc cargo rust-clippy rustfmt pkg-config ca-certificates git g++ \
         libfreetype-dev libharfbuzz-dev libfribidi-dev libutf8proc-dev \
         zlib1g-dev libzstd-dev libxxhash-dev libpng-dev libjpeg-dev libwebp-dev libgif-dev \
-        python3 fonts-dejavu-core \
+        python3 fonts-dejavu-core libgtk-4-dev \
     && rm -rf /var/lib/apt/lists/*

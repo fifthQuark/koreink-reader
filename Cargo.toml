@@ -15,6 +15,12 @@ publish = false
 [workspace.dependencies]
 cc = "=1.15.0"
 pkg-config = "=0.3.34"
+# The same pins as Kore Ink.
+gtk4 = { version = "=0.11.5", features = ["v4_22"] }
+fluent-bundle = "=0.16.0"
+unic-langid = { version = "=0.9.6", features = ["macros"] }
+cre-sys = { path = "crates/cre-sys" }
+sdr = { path = "crates/sdr" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
