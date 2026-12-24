@@ -4,6 +4,6 @@ FROM docker.io/library/debian:forky
 RUN apt-get update && apt-get install -y --no-install-recommends \
         rustc cargo rust-clippy rustfmt pkg-config ca-certificates git g++ \
         libfreetype-dev libharfbuzz-dev libfribidi-dev libutf8proc-dev \
-        zlib1g-dev libzstd-dev libxxhash-dev libpng-dev libjpeg-dev libwebp-dev libgif-dev libcurl4-openssl-dev \
+        zlib1g-dev libzstd-dev libxxhash-dev libpng-dev libjpeg-dev libwebp-dev libgif-dev libcurl4-openssl-dev sdcv \
         python3 fonts-dejavu-core libgtk-4-dev \
     && rm -rf /var/lib/apt/lists/*

@@ -46,6 +46,7 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
     view.set_css(cre_sys::EPUB_CSS).unwrap();
     view.open(&book()).unwrap();
     assert_eq!(view.title(), "The Harbor Clock");
+    assert_eq!(view.language(), "en");
     assert_eq!(view.authors(), "Test Author");
     let pages = view.page_count();
     assert!(pages >= 5, "{pages} pages");

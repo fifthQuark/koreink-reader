@@ -36,6 +36,8 @@ pub struct Marking {
     anchor: Cell<Option<(i32, i32)>>,
     /// True from a hold until the finger lifts, so the lift is not also a tap.
     held: Cell<bool>,
+    /// True when the finger moved after the hold: select, rather than look up.
+    dragged: Cell<bool>,
     /// The highlight being changed, when the panel is for one already made.
     editing: Cell<Option<usize>>,
     style: Cell<Style>,
@@ -51,6 +53,7 @@ impl Marking {
             panel: vbox(0),
             anchor: Cell::new(None),
             held: Cell::new(false),
+            dragged: Cell::new(false),
             editing: Cell::new(None),
             style: Cell::new(Style::Shaded),
             color: RefCell::new(COLORS[0].to_owned()),
@@ -106,6 +109,7 @@ impl Reader {
             .and_then(|b| b.select(p, p, style, &color));
         if found.is_some() {
             self.marking.held.set(true);
+            self.marking.dragged.set(false);
             self.marking.anchor.set(Some(p));
             self.marking.editing.set(None);
             self.marking.panel.set_visible(false);
@@ -119,6 +123,13 @@ impl Reader {
             return;
         };
         let p = self.page_point(x, y);
+        // A finger that wobbles a little is still a hold.
+        let near = self.metrics.get().gap.max(8);
+        if !self.marking.dragged.get() && (p.0 - from.0).abs() < near && (p.1 - from.1).abs() < near
+        {
+            return;
+        }
+        self.marking.dragged.set(true);
         let (style, color) = (
             self.marking.style.get(),
             self.marking.color.borrow().clone(),
@@ -153,8 +164,13 @@ impl Reader {
 
     /// The finger lifted after a hold: show what can be done with the words.
     pub(crate) fn lift(self: &Rc<Self>) {
+        // Hold a word: look it up. Hold and drag: select text (docs/17).
         if self.marking.anchor.take().is_some() {
-            self.show_select_panel();
+            if self.marking.dragged.get() {
+                self.show_select_panel();
+            } else {
+                self.look_up_selection();
+            }
         }
         // The click that ends a hold comes after this; let it pass first.
         let r = Rc::clone(self);
@@ -195,6 +211,7 @@ impl Reader {
 
     /// Let the selection go and close its panel.
     pub(crate) fn end_selection(&self) {
+        self.looking.on.set(false);
         self.marking.anchor.set(None);
         self.marking.editing.set(None);
         self.marking.panel.set_visible(false);
@@ -221,15 +238,9 @@ impl Reader {
     }
 
     /// The panel for selected words, or for a highlight already made.
-    fn show_select_panel(self: &Rc<Self>) {
-        let m = self.metrics.get();
-        let t = &self.text;
+    /// Put the panel over the words when they are in the lower half, so they stay visible.
+    pub(crate) fn place_marking_panel(&self) {
         let panel = &self.marking.panel;
-        clear(panel);
-        panel.set_spacing(m.gap * 2);
-        let editing = self.marking.editing.get();
-
-        // Over the words when they are in the lower half, so they stay visible.
         let lower = {
             let mut b = self.book.borrow_mut();
             let span = b.as_mut().and_then(|b| b.selection_span());
@@ -249,6 +260,18 @@ impl Reader {
         } else {
             gtk::Align::End
         });
+    }
+
+    fn show_select_panel(self: &Rc<Self>) {
+        let m = self.metrics.get();
+        let t = &self.text;
+        let panel = &self.marking.panel;
+        clear(panel);
+        panel.set_spacing(m.gap * 2);
+        let editing = self.marking.editing.get();
+
+        self.looking.on.set(false);
+        self.place_marking_panel();
 
         // Note, Search, Copy, More words.
         let tools = hbox(0);
