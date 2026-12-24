@@ -4,10 +4,18 @@
 CREngine, the book engine KOReader uses, taken unmodified at the commit of a KOReader release. Its design is in Kore
 Ink's `docs/07-readers.md` and `docs/17-reader.md`.
 
-Status: milestone M4R. The reader opens EPUB and other books with CREngine, turns pages, keeps the place in KOReader's
-notes format, and has its menu: Contents, Notes, Search, Go to and the slider at the top; Text, Spacing, Page and Style
-at the bottom, kept for this book or all books; More with Sync My Place. Holding a word selects it, for a highlight, a
-note, Copy or Search, and pages can be bookmarked; these are kept in KOReader's `annotations` list. Holding a word looks it up with `sdcv` in the StarDict dictionaries Kore Ink manages. Page pictures are still to come. Footnotes open in a panel; other links go to their place, with Back.
+Status: version 1 is complete and merged, tagged `v1-canary` together with Kore Ink until it has run on a real device.
+The reader opens EPUB books with CREngine, turns pages, and keeps the place, highlights and notes in KOReader's
+`.sdr` format, so KOReader can read them. Its menu has Contents, Notes, Search and Go to, and Text, Spacing, Page
+and Style, kept for this book or for all books. Version 1 also has:
+
+- Bookmarks, highlights and notes, saved as Markdown when asked.
+- Footnotes in a panel, and links with Back to Page.
+- Looking up a word by holding it, with `sdcv` in the StarDict dictionaries that Kore Ink manages.
+- Sync My Place with KOReader sync or CrossPoint Sync.
+- Book status and an end-of-book prompt.
+- Hebrew, with the menus mirrored and pages turned right to left in right-to-left books.
+- The font for books that Kore Ink offers in its Settings > Fonts.
 
 ## Building
 
@@ -20,6 +28,13 @@ never modified:
 
 `scripts/ci.sh` needs `podman`. With the libraries in `ci/Containerfile.*` installed, `scripts/check.sh` works directly.
 Test books are written by `scripts/make-test-books.py`.
+
+## Installing
+
+There is no package yet. Build with `cargo build --release --locked`, then install `target/release/koreink-reader` in
+`/usr/bin`, `data/org.koreink.Reader.desktop` in `/usr/share/applications`, and `locales/he/koreink-reader.ftl` in
+`/usr/share/koreink-reader/locales/he/` (English is built in). Kore Ink lists the reader for EPUB books through its
+desktop file. Kore Ink's `docs/plans/m5.md` has the same steps for the Boox.
 
 ## Icons
 
