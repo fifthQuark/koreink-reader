@@ -1,0 +1,34 @@
+Source: koreink-reader
+Section: text
+Priority: optional
+Maintainer: Kore Ink <koreink@invalid>
+Build-Depends: debhelper-compat (= 13),
+               cargo,
+               rustc (>= 1.96),
+               pkg-config,
+               g++,
+               libfreetype-dev,
+               libharfbuzz-dev,
+               libfribidi-dev,
+               libutf8proc-dev,
+               zlib1g-dev,
+               libzstd-dev,
+               libxxhash-dev,
+               libpng-dev,
+               libjpeg-dev,
+               libwebp-dev,
+               libgif-dev,
+               libcurl4-openssl-dev,
+               libgtk-4-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/fifthQuark/koreink-reader
+Rules-Requires-Root: no
+
+Package: koreink-reader
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: sdcv
+Description: Book reader for Kore Ink
+ Kore Ink Reader is the built-in reader of Kore Ink, the Wayland session for
+ e-ink devices. It reads EPUB books with CREngine, the engine KOReader uses,
+ and keeps places, highlights and notes in KOReader's format.

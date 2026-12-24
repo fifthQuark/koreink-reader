@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Kore Ink Reader for Alpine and Nura. Built from the repository it sits in, with the engine
+# submodules checked out (git submodule update --init):
+#   cd packaging/alpine && abuild -r
+# with a vendored CARGO_HOME, so nothing is fetched during the build.
+pkgname=koreink-reader
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="Book reader for Kore Ink"
+url="https://github.com/fifthQuark/koreink-reader"
+arch="all"
+license="GPL-3.0-or-later"
+makedepends="
+	cargo
+	rust
+	pkgconf
+	g++
+	freetype-dev
+	harfbuzz-dev
+	fribidi-dev
+	utf8proc-dev
+	zlib-dev
+	zstd-dev
+	xxhash-dev
+	libpng-dev
+	libjpeg-turbo-dev
+	libwebp-dev
+	giflib-dev
+	curl-dev
+	gtk4.0-dev
+	"
+# sdcv looks words up in the dictionaries.
+depends="sdcv"
+subpackages="$pkgname-doc"
+source=""
+builddir="$startdir/../.."
+
+export CARGO_NET_OFFLINE=true
+export CARGO_TARGET_DIR="$builddir/target-apk"
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=-crt-static"
+
+build() {
+	cd "$builddir"
+	cargo build --release --locked -p koreink-reader
+}
+
+check() {
+	cd "$builddir"
+	cargo test --release --locked -p sdr
+}
+
+package() {
+	cd "$builddir"
+	sh scripts/install.sh "$pkgdir" /usr "$CARGO_TARGET_DIR/release"
+}

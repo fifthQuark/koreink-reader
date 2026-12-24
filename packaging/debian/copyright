@@ -1,0 +1,24 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: koreink-reader
+Source: https://github.com/fifthQuark/koreink-reader
+
+Files: *
+Copyright: Kore Ink contributors
+License: MIT or Apache-2.0
+ The files written for this repository are offered under either the MIT license
+ or the Apache License 2.0, at your choice. The texts are in
+ /usr/share/doc/koreink-reader/LICENSE-MIT and /usr/share/doc/koreink-reader/LICENSE-APACHE.
+
+Files: engine/crengine/*
+Copyright: Vadim Lopatin, CoolReader and KOReader contributors
+License: GPL
+ The engine is distributed under the terms of the GNU General Public License,
+ as its own files state.
+
+Files: engine/libunibreak/*
+Copyright: libunibreak contributors
+License: Zlib
+
+Comment: The program is built with the engine, so the koreink-reader program as a
+ whole is distributed under the GNU General Public License, version 3 or later,
+ in /usr/share/doc/koreink-reader/COPYING.
