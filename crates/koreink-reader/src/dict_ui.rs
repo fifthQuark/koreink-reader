@@ -56,6 +56,9 @@ impl Reader {
             let Some(word) = book.selection().map(|s| s.text.clone()) else {
                 return;
             };
+            // The word looked up is marked in gray, as in the design; a highlight keeps the
+            // look chosen for highlights.
+            book.restyle_selection(crate::marks::Style::Shaded, "gray");
             (word, book.language(), book.dictionaries())
         };
         let c = Config::load(dict::config_file().as_deref());
@@ -193,6 +196,8 @@ impl Reader {
                 let r = Rc::clone(self);
                 Rc::new(move || {
                     if let Some(b) = r.book.borrow_mut().as_mut() {
+                        let (style, color) = r.highlight_look();
+                        b.restyle_selection(style, &color);
                         b.highlight();
                     }
                     r.end_selection();

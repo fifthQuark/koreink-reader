@@ -87,6 +87,14 @@ impl Reader {
         ((x * s) as i32, (y * s) as i32)
     }
 
+    /// The style and color new highlights get.
+    pub(crate) fn highlight_look(&self) -> (Style, String) {
+        (
+            self.marking.style.get(),
+            self.marking.color.borrow().clone(),
+        )
+    }
+
     /// True while text is selected or a highlight's panel is shown.
     pub(crate) fn selecting(&self) -> bool {
         self.marking.panel.is_visible() || self.marking.anchor.get().is_some()
