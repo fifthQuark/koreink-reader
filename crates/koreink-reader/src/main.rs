@@ -9,6 +9,7 @@
 
 mod book;
 mod control;
+mod links_ui;
 mod marks;
 mod marks_ui;
 mod menu;
@@ -122,6 +123,8 @@ struct Reader {
     fetch_due: Cell<bool>,
     /// Selecting text, highlights and bookmarks.
     marking: marks_ui::Marking,
+    /// Back after following a link.
+    linking: links_ui::Linking,
 }
 
 impl Reader {
@@ -199,6 +202,7 @@ impl Reader {
         let turned = self.book.borrow_mut().as_mut().is_some_and(|b| b.turn(n));
         if turned {
             self.page_changed();
+            self.link_page_turned();
         }
     }
 
@@ -307,6 +311,7 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     overlay.set_child(Some(&column));
     reader.menu.attach(&overlay);
     reader.marking.attach(&overlay);
+    reader.linking.attach(&overlay);
     reader.stack.add_named(&overlay, Some(menu::READING));
     reader
         .stack
@@ -369,8 +374,11 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
             } else if r.menu_open() {
                 // A tap on the page closes the menu (docs/17).
                 r.close_menu();
-            } else if r.tap_mark(x, y) {
-                // A tap on a highlight opens it.
+            } else if r.menu.prompt.is_visible() {
+                // A tap on the page closes a footnote or a question (docs/17).
+                r.menu.prompt.set_visible(false);
+            } else if r.tap_link(x, y) || r.tap_mark(x, y) {
+                // A tap on a link follows it; on a highlight, opens it.
             } else if x < w / 3.0 {
                 r.turn(-1);
             } else if x > w * 2.0 / 3.0 {
@@ -551,6 +559,7 @@ fn main() -> glib::ExitCode {
         unsent: Cell::new(false),
         fetch_due: Cell::new(false),
         marking: marks_ui::Marking::new(),
+        linking: links_ui::Linking::new(),
     });
     reader.message.set_visible(false);
     reader.message.set_vexpand(true);
