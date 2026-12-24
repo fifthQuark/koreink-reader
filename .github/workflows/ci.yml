@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Build and test in Debian 14 and Alpine 3.24, x86_64 and aarch64, with the engine unmodified at
+# the KOReader release in engine/RELEASE (Kore Ink's docs/07).
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.distro }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [debian, alpine]
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/koreink-reader-ci
+          key: cargo-${{ matrix.distro }}-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ matrix.distro }}-${{ matrix.arch }}-
+      - name: Build the container
+        run: docker build -t koreink-reader-ci -f ci/Containerfile.${{ matrix.distro }} ci
+      - name: Engine unmodified, format, clippy, tests
+        run: |
+          mkdir -p ~/.cache/koreink-reader-ci/cargo
+          docker run --rm -v "$PWD:/src" -w /src \
+            -v "$HOME/.cache/koreink-reader-ci/cargo:/cargo" -e CARGO_HOME=/cargo \
+            koreink-reader-ci sh -c 'git config --global --add safe.directory "*" && scripts/check.sh'

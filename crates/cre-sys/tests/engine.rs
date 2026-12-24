@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The engine opens a book, turns pages, draws in color, and finds saved positions again at
+//! another font size (Kore Ink's docs/07, "Checked in December 2026", repeated here).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::path::{Path, PathBuf};
+
+use cre_sys::{Engine, prop};
+
+fn book() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/books/plain.epub")
+}
+
+/// A font from the system: `KOREINK_TEST_FONT`, or DejaVu Sans where the distribution puts it.
+fn font() -> PathBuf {
+    if let Some(p) = std::env::var_os("KOREINK_TEST_FONT") {
+        return p.into();
+    }
+    for p in [
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    ] {
+        if Path::new(p).is_file() {
+            return p.into();
+        }
+    }
+    panic!("no test font: install DejaVu Sans or set KOREINK_TEST_FONT");
+}
+
+#[test]
+fn one_engine_opens_pages_draws_and_keeps_positions() {
+    let mut engine = Engine::new().unwrap();
+    assert!(Engine::new().is_err(), "only one engine at a time");
+    engine.add_font(&font()).unwrap();
+    assert!(engine.font_count() >= 1);
+    assert!(engine.latest_dom_version() >= 20_200_223);
+
+    let mut view = engine.view(600, 800).unwrap();
+    view.set_string(prop::FONT_FACE, "DejaVu Sans").unwrap();
+    view.set_int(prop::FONT_SIZE, 22).unwrap();
+    view.open(&book()).unwrap();
+    assert_eq!(view.title(), "The Harbor Clock");
+    assert_eq!(view.authors(), "Test Author");
+    let pages = view.page_count();
+    assert!(pages >= 5, "{pages} pages");
+    assert!(view.page_text().contains("Chapter 1"));
+
+    // Turning pages.
+    view.turn(1).unwrap();
+    assert_eq!(view.page(), 1);
+    view.go_to_page(pages - 1).unwrap();
+    assert_eq!(view.page(), pages - 1);
+    assert!(view.page_text().contains("Marker5"));
+
+    // Drawing: dark text on a light page, every pixel opaque.
+    let mut pixels = vec![0u32; 600 * 800];
+    view.go_to_page(0).unwrap();
+    view.draw(&mut pixels).unwrap();
+    assert!(pixels.iter().all(|p| p >> 24 == 0xff));
+    let dark = pixels.iter().filter(|p| (*p & 0xff) < 0x40).count();
+    let light = pixels.iter().filter(|p| (*p & 0xff) > 0xc0).count();
+    assert!(dark > 1000 && light > dark, "dark {dark}, light {light}");
+    assert!(
+        view.draw(&mut [0u32; 10]).is_err(),
+        "too small a buffer is refused"
+    );
+
+    // Colors come through as set (docs/07: draw in 32-bit color).
+    view.set_int(prop::PAGE_COLOR, 0x00ff_eedd).unwrap();
+    view.draw(&mut pixels).unwrap();
+    assert_eq!(pixels[0], 0xffff_eedd);
+
+    // A position saved at one size points at the same words at another.
+    view.go_to_page(pages / 2).unwrap();
+    let words = view.page_text();
+    let first = words
+        .split_whitespace()
+        .take(4)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let saved = view.position().unwrap();
+    assert!(saved.starts_with("/body/DocFragment["), "{saved}");
+    view.set_int(prop::FONT_SIZE, 30).unwrap();
+    assert!(view.page_count() > pages, "bigger text, more pages");
+    view.go_to_position(&saved).unwrap();
+    let again = view.page_text();
+    assert!(
+        again.contains(&first),
+        "{first:?} not on the page found again: {again:?}"
+    );
+    assert!(view.go_to_position("/body/nothing[99]").is_err());
+
+    // A file that is not a book fails cleanly.
+    assert!(view.open(Path::new("/nonexistent/book.epub")).is_err());
+}

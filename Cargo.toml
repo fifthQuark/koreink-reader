@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+# Our own files. The finished program, with the engine, is GPL-3.0-or-later (README, COPYING).
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Exact pins, as in Kore Ink. Upgrades are their own change.
+[workspace.dependencies]
+cc = "=1.15.0"
+pkg-config = "=0.3.34"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+undocumented_unsafe_blocks = "deny"
