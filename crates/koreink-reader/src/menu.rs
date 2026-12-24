@@ -4,8 +4,8 @@
 //! Spacing, Page, Style), with the page visible between them. Contents, Search, Go to and the font
 //! list are pages of their own (`ReaderContents.png`, `ReaderSearch.png`, `ReaderGoTo.png`).
 //!
-//! Notes, Pages, the bookmark button and More are in the designs but not built yet, so they are
-//! not shown; neither are the Page tab's direction, columns and line ends, or the Style tab's
+//! Notes, Pages and the bookmark button are in the designs but not built yet, so they are
+//! not shown, and More shows only Sync my place (`sync_ui.rs`); neither are the Page tab's direction, columns and line ends, or the Style tab's
 //! style changes.
 
 use std::cell::{Cell, RefCell};
@@ -69,6 +69,8 @@ pub struct Menu {
     field: RefCell<Option<gtk::Entry>>,
     go_by: Cell<GoBy>,
     typed: RefCell<String>,
+    /// A question at the bottom of the page, such as a place from another device.
+    pub(crate) prompt: gtk::Box,
 }
 
 impl Menu {
@@ -89,6 +91,7 @@ impl Menu {
             field: RefCell::new(None),
             go_by: Cell::new(GoBy::Page),
             typed: RefCell::new(String::new()),
+            prompt: vbox(12),
         }
     }
 
@@ -100,8 +103,13 @@ impl Menu {
         self.bottom.add_css_class("ki-reader-bottom");
         self.bottom.set_valign(gtk::Align::End);
         self.bottom.set_visible(false);
+        self.prompt.add_css_class("ki-reader-bottom");
+        self.prompt.add_css_class("ki-reader-prompt");
+        self.prompt.set_valign(gtk::Align::End);
+        self.prompt.set_visible(false);
         overlay.add_overlay(&self.top);
         overlay.add_overlay(&self.bottom);
+        overlay.add_overlay(&self.prompt);
     }
 }
 
@@ -215,7 +223,7 @@ impl Reader {
     }
 
     /// Back to the reading page, with the menu open or not.
-    fn show_reading(self: &Rc<Self>, menu: bool) {
+    pub(crate) fn show_reading(self: &Rc<Self>, menu: bool) {
         self.stack.set_visible_child_name(READING);
         *self.menu.pager.borrow_mut() = None;
         *self.menu.field.borrow_mut() = None;
@@ -228,7 +236,7 @@ impl Reader {
     }
 
     /// Show a menu page, replacing an older one of the same name.
-    fn show_page(&self, name: &str, page: &gtk::Box) {
+    pub(crate) fn show_page(&self, name: &str, page: &gtk::Box) {
         if let Some(old) = self.stack.child_by_name(name) {
             self.stack.remove(&old);
         }
@@ -326,6 +334,17 @@ impl Reader {
         t.set_ellipsize(gtk::pango::EllipsizeMode::End);
         t.set_hexpand(true);
         first.append(&t);
+        let more = parts::icon_button(
+            "dots-three",
+            m.touch / 2,
+            &self.text.tr("reader-more"),
+            true,
+        );
+        {
+            let r = Rc::clone(self);
+            more.connect_clicked(move |_| r.show_more());
+        }
+        first.append(&more);
         top.append(&first);
 
         // Contents, Search, Go to.

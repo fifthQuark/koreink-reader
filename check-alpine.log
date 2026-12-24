@@ -1,11 +1,9 @@
    Compiling cre-sys v0.1.0 (/src/crates/cre-sys)
    Compiling koreink-reader v0.1.0 (/src/crates/koreink-reader)
-    Checking sdr v0.1.0 (/src/crates/sdr)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 37.12s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.72s
    Compiling cre-sys v0.1.0 (/src/crates/cre-sys)
-   Compiling sdr v0.1.0 (/src/crates/sdr)
    Compiling koreink-reader v0.1.0 (/src/crates/koreink-reader)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 35.68s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.83s
      Running unittests src/lib.rs (target-alpine/debug/deps/cre_sys-5c7d12fe17de5849)
 
 running 1 test
@@ -18,27 +16,27 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 1 test
 test one_engine_opens_pages_draws_and_keeps_positions ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
      Running unittests src/main.rs (target-alpine/debug/deps/koreink_reader-b5526b99982c4221)
 
 running 14 tests
 test control::tests::the_line_kore_ink_reads ... ok
 test menu::tests::search_words_in_bold ... ok
+test settings::tests::a_book_overrides_all_books_under_koreader_names ... ok
 test control::tests::sends_one_line_to_the_socket ... ok
 test book::tests::unreadable_notes_are_left_alone ... ok
-test settings::tests::a_book_overrides_all_books_under_koreader_names ... ok
 test settings::tests::sizes_in_pixels ... ok
 test settings::tests::conf_round_trip_and_bad_values ... ok
 test style::tests::numbers_and_colors_from_kore_inks_theme ... ok
+test settings::tests::all_books_file ... ok
 test style::tests::the_offered_font_from_kore_inks_theme ... ok
 test text::tests::english_is_built_in ... ok
-test text::tests::every_language_has_only_english_ids ... ok
 test text::tests::hebrew_keeps_inserted_values_apart ... ok
-test settings::tests::all_books_file ... ok
+test text::tests::every_language_has_only_english_ids ... ok
 test book::tests::opens_at_the_saved_place_turns_and_saves ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 
      Running unittests src/lib.rs (target-alpine/debug/deps/sdr-d6b7010b6340064a)
 
@@ -55,12 +53,12 @@ test fields_read_as_koreader_wrote_them ... ok
 test changing_a_field_keeps_the_others ... ok
 test koreader_files_round_trip ... ok
 test numbers_as_luajit_prints_them ... ok
-test other_lua_forms_that_are_still_constants ... ok
 test programs_are_refused ... ok
+test other_lua_forms_that_are_still_constants ... ok
 test limits ... ok
 test damaged_files ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.38s
 
    Doc-tests cre_sys
 

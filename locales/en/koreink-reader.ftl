@@ -167,3 +167,40 @@ reader-go-start = Start of the Book
 reader-go-last-read = Last Page Read
 # Go to page: a page number on a row, as in "Page 41". { $page } is a number.
 reader-page-n = Page { $page }
+# More page: heading of the group for reading settings.
+reader-while-reading = While Reading
+# More page row, and the title of its page: sending and fetching the reading place.
+reader-sync = Sync My Place
+# Sync My Place: what it does.
+reader-sync-about = Keeps your place in each book on a sync server, so you can go on reading on another device. The same account works in KOReader.
+# Sync My Place: the server choices.
+reader-sync-koreader = KOReader Sync
+reader-sync-crosspoint = CrossPoint Sync
+reader-sync-own = My Own Server
+# Sync My Place: the field for the own server's address.
+reader-sync-address = Server Address
+# Sync My Place: the fields of the account.
+reader-sync-user = User Name
+reader-sync-password = Password
+# Sync My Place: buttons.
+reader-sign-in = Sign In
+reader-sync-create = Create Account
+reader-sign-out = Sign Out
+reader-sync-now = Sync Now
+# Sync My Place: shown while the server is asked.
+reader-sync-checking = Checking with the server…
+# Sync My Place: after signing in.
+reader-sync-signed-in = Signed in. Your place is sent as you read and fetched when a book opens.
+# Sync My Place: when a field is empty.
+reader-sync-fill-in = Fill in the user name and password, and the server address for your own server.
+# Sync My Place: errors.
+reader-sync-offline = The server could not be reached. Check Wi-Fi and the server address.
+reader-sync-wrong = The user name or password is wrong.
+reader-sync-taken = That user name is taken. Choose another, or sign in.
+# Sync My Place: any other answer. { $code } is the server's answer, a number such as 500.
+reader-sync-server-error = The server answered with an error ({ $code }).
+# At the bottom of the page when a book opens. { $device } is the other device's name; { $page } a page number.
+reader-sync-offer = You were on page { $page } on { $device }.
+# Buttons of that question.
+reader-sync-go = Go There
+reader-sync-stay = Stay Here

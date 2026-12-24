@@ -14,6 +14,8 @@ sdr.workspace = true
 gtk4.workspace = true
 fluent-bundle.workspace = true
 unic-langid.workspace = true
+serde_json.workspace = true
+curl.workspace = true
 
 [lints]
 workspace = true

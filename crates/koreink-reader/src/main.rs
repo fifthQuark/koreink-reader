@@ -13,6 +13,8 @@ mod menu;
 mod parts;
 mod settings;
 mod style;
+mod sync;
+mod sync_ui;
 mod text;
 
 use std::cell::{Cell, RefCell};
@@ -109,6 +111,13 @@ struct Reader {
     all_books: RefCell<Settings>,
     /// The menu's state and widgets.
     menu: menu::Menu,
+    /// Sync my place: the account, and the book's name on the server.
+    sync: RefCell<sync::Account>,
+    document: RefCell<Option<String>>,
+    /// Page turns since the place was last sent.
+    unsent: Cell<bool>,
+    /// The book just opened: fetch its place from the sync server.
+    fetch_due: Cell<bool>,
 }
 
 impl Reader {
@@ -137,6 +146,8 @@ impl Reader {
         ) {
             Ok(b) => {
                 *self.book.borrow_mut() = Some(b);
+                *self.document.borrow_mut() = sync::document_id(&path);
+                self.fetch_due.set(true);
                 self.update_status();
                 if let Ok(full) = path.canonicalize() {
                     control::reading(&full);
@@ -194,12 +205,15 @@ impl Reader {
                 b.save();
             }
         });
+        self.unsent.set(true);
+        self.send_place_later();
     }
 
     fn save_now(&self) {
         if let Some(b) = self.book.borrow_mut().as_mut() {
             b.save();
         }
+        self.send_place_now();
     }
 
     /// The stylesheet for a window `width` by `height`, loaded again only when it changes.
@@ -303,9 +317,13 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     reader.restyle(600, 800);
     {
         let r = Rc::clone(reader);
-        reader
-            .area
-            .set_draw_func(move |_, cr, w, h| r.draw(cr, w, h));
+        reader.area.set_draw_func(move |_, cr, w, h| {
+            r.draw(cr, w, h);
+            if r.fetch_due.take() {
+                let r = Rc::clone(&r);
+                glib::idle_add_local_once(move || r.fetch_place());
+            }
+        });
     }
     {
         let r = Rc::clone(reader);
@@ -462,6 +480,10 @@ fn main() -> glib::ExitCode {
         css_text: RefCell::new(String::new()),
         metrics: Cell::new(Metrics::plain(600, 800)),
         all_books: RefCell::new(all_books),
+        sync: RefCell::new(sync::Account::load()),
+        document: RefCell::new(None),
+        unsent: Cell::new(false),
+        fetch_due: Cell::new(false),
     });
     reader.message.set_visible(false);
     reader.message.set_vexpand(true);
