@@ -1,0 +1,23 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Builds with the system's cargo. Crates come from a vendored CARGO_HOME, so nothing is fetched
+# during the build. The engine submodules must be checked out first (git submodule update --init).
+
+export DH_VERBOSE = 1
+export CARGO_NET_OFFLINE = true
+export CARGO_TARGET_DIR = $(CURDIR)/target
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release --locked -p koreink-reader
+
+override_dh_auto_test:
+	cargo test --release --locked -p sdr
+
+override_dh_auto_install:
+	sh scripts/install.sh $(CURDIR)/debian/koreink-reader /usr target/release
+
+override_dh_auto_clean:
+	rm -rf target
