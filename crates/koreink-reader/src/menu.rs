@@ -64,7 +64,7 @@ pub struct Menu {
     where_left: RefCell<Option<gtk::Label>>,
     where_right: RefCell<Option<gtk::Label>>,
     /// The list shown on a menu page, which page turn buttons move through.
-    pager: RefCell<Option<Rc<Pager>>>,
+    pub(crate) pager: RefCell<Option<Rc<Pager>>>,
     /// The search field, while the search page is shown.
     field: RefCell<Option<gtk::Entry>>,
     go_by: Cell<GoBy>,
@@ -172,6 +172,33 @@ impl Reader {
             self.open_menu();
             return true;
         }
+        if name == "close" {
+            self.show_reading(false);
+            return true;
+        }
+        // `hold:X,Y` holds a word at that point of the page and lifts; `drag:X,Y` then selects
+        // up to another point; `tap:X,Y` taps.
+        let point = |rest: &str| {
+            let (x, y) = rest.split_once(',')?;
+            Some((x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?))
+        };
+        if let Some((x, y)) = name.strip_prefix("hold:").and_then(point) {
+            self.hold(x, y);
+            self.lift();
+            return true;
+        }
+        if let Some((x, y)) = name.strip_prefix("drag:").and_then(point) {
+            self.drag_again(x, y);
+            return true;
+        }
+        if let Some((x, y)) = name.strip_prefix("tap:").and_then(point) {
+            if self.selecting() {
+                self.end_selection();
+            } else {
+                self.tap_mark(x, y);
+            }
+            return true;
+        }
         if let Some(n) = name
             .strip_prefix("turn:")
             .and_then(|n| n.parse::<i32>().ok())
@@ -197,6 +224,10 @@ impl Reader {
         }
         let Some(w) = found else { return false };
         if let Some(text) = typed {
+            if let Some(v) = w.downcast_ref::<gtk::TextView>() {
+                v.buffer().set_text(text);
+                return true;
+            }
             let Ok(e) = w.downcast::<gtk::Entry>() else {
                 return false;
             };
@@ -246,7 +277,7 @@ impl Reader {
     }
 
     /// Rows that fit a menu page of the window's height, `row` pixels each.
-    fn rows_that_fit(&self, row: i32) -> usize {
+    pub(crate) fn rows_that_fit(&self, row: i32) -> usize {
         let m = self.metrics.get();
         let h = self
             .window
@@ -334,6 +365,30 @@ impl Reader {
         t.set_ellipsize(gtk::pango::EllipsizeMode::End);
         t.set_hexpand(true);
         first.append(&t);
+        // Bookmark this page: filled while it is bookmarked (docs/design `ReaderMenu`).
+        let marked = self.bookmarked();
+        let bookmark = parts::icon_button(
+            if marked {
+                "bookmark-simple-fill"
+            } else {
+                "bookmark-simple"
+            },
+            m.touch / 2,
+            &self.text.tr(if marked {
+                "reader-bookmark-remove"
+            } else {
+                "reader-bookmark"
+            }),
+            true,
+        );
+        {
+            let r = Rc::clone(self);
+            bookmark.connect_clicked(move |_| {
+                r.toggle_bookmark();
+                r.fill_top();
+            });
+        }
+        first.append(&bookmark);
         let more = parts::icon_button(
             "dots-three",
             m.touch / 2,
@@ -347,16 +402,20 @@ impl Reader {
         first.append(&more);
         top.append(&first);
 
-        // Contents, Search, Go to.
+        // Contents, Notes, Search, Go to.
         let tabs = hbox(0);
         tabs.add_css_class("ki-segments");
         tabs.add_css_class("ki-reader-tabs");
         tabs.set_homogeneous(true);
         tabs.set_overflow(gtk::Overflow::Hidden);
-        let entries: [(&str, &str, Action); 3] = [
+        let entries: [(&str, &str, Action); 4] = [
             ("list", "reader-contents", {
                 let r = Rc::clone(self);
                 Rc::new(move || r.show_contents())
+            }),
+            ("highlighter", "reader-notes", {
+                let r = Rc::clone(self);
+                Rc::new(move || r.show_notes())
             }),
             ("magnifying-glass", "reader-search", {
                 let r = Rc::clone(self);
@@ -963,6 +1022,16 @@ impl Reader {
         self.close_menu();
         self.show_page(SEARCH, &page);
         field.grab_focus();
+    }
+
+    /// Search the book for words, as Search on selected text does.
+    pub(crate) fn search_for(self: &Rc<Self>, words: &str) {
+        self.show_search();
+        let field = self.menu.field.borrow().clone();
+        if let Some(f) = field {
+            f.set_text(words);
+            f.emit_activate();
+        }
     }
 
     fn search(self: &Rc<Self>, words: &str, count: &gtk::Label, results: &gtk::Box) {

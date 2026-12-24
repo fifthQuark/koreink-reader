@@ -5,8 +5,10 @@ CREngine, the book engine KOReader uses, taken unmodified at the commit of a KOR
 Ink's `docs/07-readers.md` and `docs/17-reader.md`.
 
 Status: milestone M4R. The reader opens EPUB and other books with CREngine, turns pages, keeps the place in KOReader's
-notes format, and has its menu: Contents, Search, Go to and the slider at the top; Text, Spacing, Page and Style at the
-bottom, kept for this book or all books. Notes, page pictures, bookmarks, dictionaries and More are still to come.
+notes format, and has its menu: Contents, Notes, Search, Go to and the slider at the top; Text, Spacing, Page and Style
+at the bottom, kept for this book or all books; More with Sync My Place. Holding a word selects it, for a highlight, a
+note, Copy or Search, and pages can be bookmarked; these are kept in KOReader's `annotations` list. Page pictures,
+dictionaries, footnotes and links are still to come.
 
 ## Building
 
@@ -23,7 +25,8 @@ Test books are written by `scripts/make-test-books.py`.
 ## Icons
 
 The icons in `crates/koreink-reader/icons` are from [Phosphor Icons](https://phosphoricons.com) 2.1.1, bold weight,
-under the MIT license (`crates/koreink-reader/icons/LICENSE`), the same set Kore Ink's shell uses.
+under the MIT license (`crates/koreink-reader/icons/LICENSE`), the same set Kore Ink's shell uses. The filled bookmark
+is the fill weight.
 
 ## License
 

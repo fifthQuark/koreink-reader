@@ -4,8 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use cre_sys::{Engine, Found, TocEntry, View, prop};
+use cre_sys::{Engine, Found, Selection, TextBox, TocEntry, View, prop};
 
+use crate::marks::{self, Mark, Marks, Style};
 use crate::settings::Settings;
 use sdr::{Table, Value};
 
@@ -77,6 +78,10 @@ pub struct Book {
     last_read: Option<String>,
     /// Where the page was before the last jump, for Back to where I was.
     before_jump: Option<String>,
+    /// Bookmarks, highlights and notes.
+    marks: Marks,
+    /// Text being selected, drawn in the look it would get.
+    selection: Option<(Selection, Style, String)>,
 }
 
 /// The font for books when none is chosen in the menu and Kore Ink offers none.
@@ -129,7 +134,10 @@ impl Book {
             toc: None,
             last_read: None,
             before_jump: None,
+            marks: Marks::default(),
+            selection: None,
         };
+        book.marks = Marks::read(&book.notes.table);
         let settings = all_books.with_book(&book.notes.table);
         book.set_look(&settings);
         book.view.open(&path).map_err(|_| CannotOpen)?;
@@ -365,6 +373,232 @@ impl Book {
         self.notes.changed = true;
     }
 
+    // ----- Bookmarks, highlights and notes -----
+
+    /// Every entry with its page from 0 as the book is laid out now, in book order.
+    pub fn marks(&mut self) -> Vec<(Mark, usize)> {
+        let mut out: Vec<(Mark, usize)> = self
+            .marks
+            .all()
+            .into_iter()
+            .map(|m| {
+                let page = self.view.page_of(&m.start).unwrap_or(0);
+                (m, page)
+            })
+            .collect();
+        // By page, a page's bookmark first, then in the order of the words.
+        let view = &mut self.view;
+        out.sort_by(|(a, pa), (b, pb)| {
+            pa.cmp(pb)
+                .then(b.is_bookmark().cmp(&a.is_bookmark()))
+                .then_with(|| view.compare(&a.start, &b.start))
+                .then(a.index.cmp(&b.index))
+        });
+        out
+    }
+
+    /// The bookmark on the page shown, if there is one.
+    pub fn bookmark_here(&mut self) -> Option<usize> {
+        let page = self.view.page();
+        self.marks
+            .all()
+            .into_iter()
+            .find(|m| m.is_bookmark() && self.view.page_of(&m.start) == Some(page))
+            .map(|m| m.index)
+    }
+
+    /// Bookmark the page shown, or take its bookmark away. True when it is now bookmarked.
+    pub fn toggle_bookmark(&mut self) -> bool {
+        let on = if let Some(i) = self.bookmark_here() {
+            self.marks.remove(i);
+            false
+        } else {
+            let Some(place) = self.view.position() else {
+                return false;
+            };
+            let chapter = self.view.chapter().unwrap_or_default();
+            let page = self.view.page() + 1;
+            self.marks
+                .add_bookmark(&place, page, &chapter, &marks::now());
+            true
+        };
+        self.marks_changed();
+        on
+    }
+
+    /// Select the words from one point of the page to another, in pixels, drawn in `style` and
+    /// `color` until it is highlighted or let go.
+    pub fn select(
+        &mut self,
+        from: (i32, i32),
+        to: (i32, i32),
+        style: Style,
+        color: &str,
+    ) -> Option<Selection> {
+        let s = self.view.select(from, to)?;
+        self.selection = Some((s.clone(), style, color.to_owned()));
+        self.drawn = false;
+        Some(s)
+    }
+
+    /// Select from one place to another, as More words does.
+    pub fn select_places(&mut self, start: &str, end: &str, style: Style, color: &str) {
+        let text = self.view.text_between(start, end);
+        self.selection = Some((
+            Selection {
+                start: start.to_owned(),
+                end: end.to_owned(),
+                text,
+            },
+            style,
+            color.to_owned(),
+        ));
+        self.drawn = false;
+    }
+
+    /// The selection, if there is one.
+    pub fn selection(&self) -> Option<&Selection> {
+        self.selection.as_ref().map(|(s, _, _)| s)
+    }
+
+    /// Show the selection in another look.
+    pub fn restyle_selection(&mut self, style: Style, color: &str) {
+        if let Some(s) = self.selection.as_mut() {
+            s.1 = style;
+            color.clone_into(&mut s.2);
+            self.drawn = false;
+        }
+    }
+
+    /// Move the end of the selection `words` words, or to the end of the sentence with 0.
+    pub fn grow_selection(&mut self, words: i32) -> bool {
+        let Some((s, style, color)) = self.selection.clone() else {
+            return false;
+        };
+        match self.view.grow(&s, words) {
+            Some(n) => {
+                self.selection = Some((n, style, color));
+                self.drawn = false;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Let the selection go.
+    pub fn clear_selection(&mut self) {
+        if self.selection.take().is_some() {
+            self.drawn = false;
+        }
+    }
+
+    /// The top and bottom of the selection on the page, in pixels.
+    pub fn selection_span(&mut self) -> Option<(i32, i32)> {
+        let s = self.selection.as_ref()?.0.clone();
+        let boxes = self.view.boxes(&s.start, &s.end);
+        let top = boxes.iter().map(|b| b.y).min()?;
+        let bottom = boxes.iter().map(|b| b.y + b.height).max()?;
+        Some((top, bottom))
+    }
+
+    /// Highlight the selection in its look; returns the new entry's index.
+    pub fn highlight(&mut self) -> Option<usize> {
+        let (s, style, color) = self.selection.take()?;
+        let page = self.view.page_of(&s.start).unwrap_or(self.view.page()) + 1;
+        let here = self.view.position();
+        let chapter = {
+            // The chapter of the words, not of the page's start.
+            let _ = self.view.go_to_position(&s.start);
+            let c = self.view.chapter().unwrap_or_default();
+            if let Some(x) = here {
+                let _ = self.view.go_to_position(&x);
+            }
+            c
+        };
+        let i = self.marks.add_highlight(
+            &s.start,
+            &s.end,
+            &s.text,
+            style,
+            &color,
+            page,
+            &chapter,
+            &marks::now(),
+        );
+        self.marks_changed();
+        Some(i)
+    }
+
+    /// The highlight drawn under a point of the page, in pixels.
+    pub fn mark_at(&mut self, x: i32, y: i32) -> Option<Mark> {
+        self.marks.all().into_iter().find(|m| {
+            m.end.as_ref().is_some_and(|end| {
+                self.view
+                    .boxes(&m.start, end)
+                    .iter()
+                    .any(|b| b.x <= x && x <= b.x + b.width && b.y <= y && y <= b.y + b.height)
+            })
+        })
+    }
+
+    /// Write or clear a note.
+    pub fn set_note(&mut self, index: usize, note: Option<&str>) {
+        self.marks.set_note(index, note, &marks::now());
+        self.marks_changed();
+    }
+
+    /// Change how a highlight looks.
+    pub fn set_mark_look(&mut self, index: usize, style: Style, color: &str) {
+        self.marks.set_look(index, style, color, &marks::now());
+        self.marks_changed();
+    }
+
+    /// Remove a bookmark, highlight or note.
+    pub fn remove_mark(&mut self, index: usize) {
+        self.marks.remove(index);
+        self.marks_changed();
+    }
+
+    fn marks_changed(&mut self) {
+        self.marks.write(&mut self.notes.table);
+        self.notes.changed = true;
+        self.drawn = false;
+    }
+
+    /// Paint the highlights and the selection on the page shown, and a corner fold when it is
+    /// bookmarked.
+    fn paint_marks(&mut self) {
+        let (w, h) = self.view.size();
+        let mut shapes: Vec<(Vec<TextBox>, Style, u32)> = Vec::new();
+        // A highlight being changed is drawn once, in its new look, as the selection.
+        let chosen = self
+            .selection
+            .as_ref()
+            .map(|(s, _, _)| (s.start.clone(), s.end.clone()));
+        for m in self.marks.all() {
+            if let (Some(end), Some(style)) = (m.end.as_ref(), m.style) {
+                if chosen.as_ref() == Some(&(m.start.clone(), end.clone())) {
+                    continue;
+                }
+                let boxes = self.view.boxes(&m.start, end);
+                if !boxes.is_empty() {
+                    shapes.push((boxes, style, marks::rgb(&m.color)));
+                }
+            }
+        }
+        if let Some((s, style, color)) = self.selection.clone() {
+            shapes.push((self.view.boxes(&s.start, &s.end), style, marks::rgb(&color)));
+        }
+        for (boxes, style, color) in shapes {
+            for b in boxes {
+                paint(&mut self.pixels, w, h, b, style, color);
+            }
+        }
+        if self.bookmark_here().is_some() {
+            fold(&mut self.pixels, w, h);
+        }
+    }
+
     /// The page shown, as 0xAARRGGBB words, drawn again only after a change.
     pub fn pixels(&mut self) -> (&[u32], usize, usize) {
         let (w, h) = self.view.size();
@@ -373,6 +607,7 @@ impl Book {
             if self.view.draw(&mut self.pixels).is_err() {
                 eprintln!("koreink-reader: the engine did not draw the page ({w}x{h})");
             }
+            self.paint_marks();
             if self.dark {
                 for p in &mut self.pixels {
                     *p ^= 0x00ff_ffff;
@@ -431,6 +666,56 @@ impl Book {
     #[cfg(test)]
     pub fn notes_file(&self) -> &Path {
         &self.notes.file
+    }
+}
+
+/// Multiply two colors, channel by channel: a band of color behind dark text keeps the text dark.
+fn multiply(p: u32, c: u32) -> u32 {
+    let ch = |shift: u32| (((p >> shift) & 0xff) * ((c >> shift) & 0xff) / 255) << shift;
+    0xff00_0000 | ch(16) | ch(8) | ch(0)
+}
+
+/// A color darker by a third, for lines.
+fn darker(c: u32) -> u32 {
+    let ch = |shift: u32| (((c >> shift) & 0xff) * 2 / 3) << shift;
+    0xff00_0000 | ch(16) | ch(8) | ch(0)
+}
+
+fn paint(px: &mut [u32], w: usize, h: usize, b: TextBox, style: Style, color: u32) {
+    let clamp = |v: i32, most: usize| usize::try_from(v.max(0)).unwrap_or(0).min(most);
+    let (x0, x1) = (clamp(b.x, w), clamp(b.x + b.width, w));
+    let (y0, y1) = (clamp(b.y, h), clamp(b.y + b.height, h));
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let line = ((y1 - y0) / 12).max(2);
+    let rows = match style {
+        Style::Shaded | Style::Inverted => y0..y1,
+        Style::Underline => y1.saturating_sub(line)..y1,
+        Style::CrossedOut => {
+            let mid = (y0 + y1) / 2;
+            mid.saturating_sub(line / 2)..(mid + line - line / 2).min(y1)
+        }
+    };
+    for y in rows {
+        for p in &mut px[y * w + x0..y * w + x1] {
+            *p = match style {
+                Style::Shaded => multiply(*p, color),
+                Style::Inverted => *p ^ 0x00ff_ffff,
+                Style::Underline | Style::CrossedOut => darker(color),
+            };
+        }
+    }
+}
+
+/// A folded top corner, as KOReader marks a bookmarked page.
+fn fold(px: &mut [u32], w: usize, h: usize) {
+    let size = (h / 28).max(8).min(w);
+    for y in 0..size.min(h) {
+        // The triangle above the diagonal, in the top right corner.
+        for x in (w - size + y)..w {
+            px[y * w + x] = 0xff00_0000;
+        }
     }
 }
 
@@ -549,10 +834,51 @@ mod tests {
         assert!(b.jump_back());
         let here = b.position();
 
+        // A bookmark, a highlight with a note, the page drawn with them, then one taken away.
+        assert!(b.bookmark_here().is_none());
+        assert!(b.toggle_bookmark());
+        assert!(b.bookmark_here().is_some());
+        let (px, w, _) = b.pixels();
+        assert_eq!(px[w - 1], 0xff00_0000, "the corner is folded");
+        let s = b
+            .select((250, 300), (350, 360), Style::Shaded, "yellow")
+            .unwrap_or_else(|| panic!("words selected"));
+        assert!(!s.text.is_empty());
+        let (top, bottom) = b.selection_span().unwrap_or_default();
+        assert!(top < bottom);
+        let i = b.highlight().unwrap_or_else(|| panic!("highlighted"));
+        assert!(b.selection().is_none());
+        b.set_note(i, Some("compare with chapter one"));
+        let first = b.view.boxes(&s.start, &s.end)[0];
+        let hit = b.mark_at(first.x + first.width / 2, first.y + first.height / 2);
+        assert_eq!(hit.as_ref().map(|m| m.index), Some(i), "a tap finds it");
+        let (px, w, _) = b.pixels();
+        let yellowish = px
+            .iter()
+            .filter(|p| (**p >> 16 & 0xff) > 0xe0 && (**p & 0xff) < 0x80)
+            .count();
+        assert!(yellowish > w, "the highlight is drawn: {yellowish}");
+        let listed = b.marks();
+        assert_eq!(listed.len(), 2);
+        assert!(listed[0].0.is_bookmark() || listed[0].1 <= listed[1].1);
+        assert!(
+            !b.toggle_bookmark(),
+            "a second press takes the bookmark away"
+        );
+        assert_eq!(b.marks().len(), 1);
+
         assert!(b.save());
         let Ok(Some(Value::Table(back))) = sdr::file::load(&file) else {
             panic!("saved file")
         };
+        let kept = Marks::read(&back).all();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].note.as_deref(), Some("compare with chapter one"));
+        assert_eq!(kept[0].text, s.text);
+        assert_eq!(
+            back.field("annotations_externally_modified"),
+            Some(&Value::Bool(true))
+        );
         assert_eq!(back.text("koreader_only"), Some("kept"));
         assert_eq!(back.text("last_xpointer"), here.as_deref());
         assert!(

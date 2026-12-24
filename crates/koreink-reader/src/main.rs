@@ -9,6 +9,8 @@
 
 mod book;
 mod control;
+mod marks;
+mod marks_ui;
 mod menu;
 mod parts;
 mod settings;
@@ -118,6 +120,8 @@ struct Reader {
     unsent: Cell<bool>,
     /// The book just opened: fetch its place from the sync server.
     fetch_due: Cell<bool>,
+    /// Selecting text, highlights and bookmarks.
+    marking: marks_ui::Marking,
 }
 
 impl Reader {
@@ -185,6 +189,11 @@ impl Reader {
     fn turn(self: &Rc<Self>, n: i32) {
         // A list in the menu takes the page turn buttons while it is shown (docs/17).
         if self.menu_turn(n) {
+            return;
+        }
+        // While text is selected they grow or shrink it by a word.
+        if self.selecting() {
+            self.grow_selection(n);
             return;
         }
         let turned = self.book.borrow_mut().as_mut().is_some_and(|b| b.turn(n));
@@ -297,6 +306,7 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&column));
     reader.menu.attach(&overlay);
+    reader.marking.attach(&overlay);
     reader.stack.add_named(&overlay, Some(menu::READING));
     reader
         .stack
@@ -348,14 +358,19 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     let click = gtk::GestureClick::new();
     {
         let r = Rc::clone(reader);
-        click.connect_released(move |g, n, x, _| {
-            if n != 1 {
+        click.connect_released(move |g, n, x, y| {
+            if n != 1 || r.marking.held() {
                 return;
             }
             let w = f64::from(g.widget().map(|w| w.width()).unwrap_or(1));
-            if r.menu_open() {
+            if r.selecting() {
+                // A tap on the page lets the selection go.
+                r.end_selection();
+            } else if r.menu_open() {
                 // A tap on the page closes the menu (docs/17).
                 r.close_menu();
+            } else if r.tap_mark(x, y) {
+                // A tap on a highlight opens it.
             } else if x < w / 3.0 {
                 r.turn(-1);
             } else if x > w * 2.0 / 3.0 {
@@ -367,10 +382,37 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     }
     reader.area.add_controller(click);
 
+    // Hold a word to select it, and drag to select more (docs/17).
+    let hold = gtk::GestureLongPress::new();
+    {
+        let r = Rc::clone(reader);
+        hold.connect_pressed(move |_, x, y| r.hold(x, y));
+    }
+    reader.area.add_controller(hold);
+    let drag = gtk::GestureDrag::new();
+    {
+        let r = Rc::clone(reader);
+        drag.connect_drag_update(move |g, dx, dy| {
+            if let Some((x, y)) = g.start_point() {
+                r.drag_to(x + dx, y + dy);
+            }
+        });
+        let r = Rc::clone(reader);
+        drag.connect_drag_end(move |_, _, _| {
+            if r.marking.held() {
+                r.lift();
+            }
+        });
+    }
+    reader.area.add_controller(drag);
+
     let swipe = gtk::GestureSwipe::new();
     {
         let r = Rc::clone(reader);
         swipe.connect_swipe(move |_, vx, vy| {
+            if r.marking.held() || r.selecting() {
+                return;
+            }
             if vx.abs() > vy.abs() && vx.abs() > 200.0 {
                 r.turn(if vx < 0.0 { 1 } else { -1 });
             }
@@ -385,6 +427,10 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
         keys.connect_key_pressed(move |_, key, _, _| {
             use gdk::Key;
             match key {
+                Key::Escape if r.selecting() => {
+                    r.end_selection();
+                    return glib::Propagation::Stop;
+                }
                 Key::Escape => {
                     r.menu_back();
                     return glib::Propagation::Stop;
@@ -504,6 +550,7 @@ fn main() -> glib::ExitCode {
         document: RefCell::new(None),
         unsent: Cell::new(false),
         fetch_due: Cell::new(false),
+        marking: marks_ui::Marking::new(),
     });
     reader.message.set_visible(false);
     reader.message.set_vexpand(true);
