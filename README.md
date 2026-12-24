@@ -7,8 +7,7 @@ Ink's `docs/07-readers.md` and `docs/17-reader.md`.
 Status: milestone M4R. The reader opens EPUB and other books with CREngine, turns pages, keeps the place in KOReader's
 notes format, and has its menu: Contents, Notes, Search, Go to and the slider at the top; Text, Spacing, Page and Style
 at the bottom, kept for this book or all books; More with Sync My Place. Holding a word selects it, for a highlight, a
-note, Copy or Search, and pages can be bookmarked; these are kept in KOReader's `annotations` list. Page pictures,
-dictionaries are still to come. Footnotes open in a panel; other links go to their place, with Back.
+note, Copy or Search, and pages can be bookmarked; these are kept in KOReader's `annotations` list. Holding a word looks it up with `sdcv` in the StarDict dictionaries Kore Ink manages. Page pictures are still to come. Footnotes open in a panel; other links go to their place, with Back.
 
 ## Building
 
