@@ -194,7 +194,7 @@ impl Reader {
         if let Some((x, y)) = name.strip_prefix("tap:").and_then(point) {
             if self.selecting() {
                 self.end_selection();
-            } else {
+            } else if !self.tap_link(x, y) {
                 self.tap_mark(x, y);
             }
             return true;

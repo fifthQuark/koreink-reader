@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use cre_sys::{Engine, Found, Selection, TextBox, TocEntry, View, prop};
+use cre_sys::{Engine, Found, Link, Selection, TextBox, TocEntry, View, prop};
 
 use crate::marks::{self, Mark, Marks, Style};
 use crate::settings::Settings;
@@ -140,6 +140,16 @@ impl Book {
         book.marks = Marks::read(&book.notes.table);
         let settings = all_books.with_book(&book.notes.table);
         book.set_look(&settings);
+        // KOReader's choice: the engine's FB2 stylesheet for FB2 and text, its EPUB one otherwise.
+        let fb2 = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "fb2" | "txt"));
+        let _ = book.view.set_css(if fb2 {
+            cre_sys::FB2_CSS
+        } else {
+            cre_sys::EPUB_CSS
+        });
         book.view.open(&path).map_err(|_| CannotOpen)?;
         if book.notes.table.number("cre_dom_version").is_none() {
             book.notes
@@ -539,6 +549,11 @@ impl Book {
                     .any(|b| b.x <= x && x <= b.x + b.width && b.y <= y && y <= b.y + b.height)
             })
         })
+    }
+
+    /// The link at a point of the page, in pixels.
+    pub fn link_at(&mut self, x: i32, y: i32) -> Option<Link> {
+        self.view.link_at(x, y)
     }
 
     /// Write or clear a note.

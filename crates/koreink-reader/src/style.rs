@@ -208,6 +208,7 @@ fn own_rules(m: &Metrics, fg: &str, bg: &str) -> String {
 .ki-reader-quote {{ font-style: italic; }}
 .ki-reader-note {{ border: 2px solid {fg}; border-radius: {small}px; padding: {small}px; background-color: {bg}; color: {fg}; }}
 .ki-reader-note text {{ background-color: {bg}; color: {fg}; }}
+.ki-reader-link-back {{ margin: 0 0 {margin}px {margin}px; background-color: {bg}; color: {fg}; }}
 .ki-reader-indent-1 {{ padding-left: {indent}px; }}
 .ki-reader-indent-2 {{ padding-left: {indent2}px; }}
 .ki-reader-indent-3 {{ padding-left: {indent3}px; }}

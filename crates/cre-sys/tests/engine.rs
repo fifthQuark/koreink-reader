@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use cre_sys::{Engine, prop};
+use cre_sys::{Engine, Link, Selection, View, prop};
 
 fn book() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/books/plain.epub")
@@ -43,6 +43,7 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
     let mut view = engine.view(600, 800).unwrap();
     view.set_string(prop::FONT_FACE, "DejaVu Sans").unwrap();
     view.set_int(prop::FONT_SIZE, 22).unwrap();
+    view.set_css(cre_sys::EPUB_CSS).unwrap();
     view.open(&book()).unwrap();
     assert_eq!(view.title(), "The Harbor Clock");
     assert_eq!(view.authors(), "Test Author");
@@ -180,6 +181,49 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
         view.boxes(&span.start, &span.end).is_empty(),
         "not on this page"
     );
+
+    // Links: a footnote with its words, a place in the book, and a web page.
+    let links = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/books/links.epub");
+    view.open(&links).unwrap();
+    view.go_to_page(0).unwrap();
+    let box_of = |view: &mut View, words: &str| {
+        let found = view.find(words, 1, true);
+        let start = found[0].place.clone();
+        let one = Selection {
+            start: start.clone(),
+            end: start.clone(),
+            text: String::new(),
+        };
+        let end = view
+            .grow(&one, 1)
+            .map(|s| s.end)
+            .unwrap_or_else(|| start.clone());
+        view.boxes(&start, &end)[0]
+    };
+    // The call "1" follows "tide" with no space: its box starts where that word's ends.
+    let call = box_of(&mut view, "1 into");
+    let note = view.link_at(call.x + 2, call.y + call.height / 2);
+    match note {
+        Some(Link::Note { text, .. }) => {
+            assert_eq!(text, "Twice a day, except in the long summer.")
+        }
+        other => panic!("a footnote: {other:?}"),
+    }
+    let chapter = box_of(&mut view, "second chapter");
+    match view.link_at(chapter.x + 3, chapter.y + chapter.height / 2) {
+        Some(Link::Place(place)) => {
+            view.go_to_position(&place).unwrap();
+            assert!(view.page_text().contains("Marker2"), "{}", view.page_text());
+        }
+        other => panic!("a place in the book: {other:?}"),
+    }
+    view.go_to_page(0).unwrap();
+    let web = box_of(&mut view, "web page");
+    assert_eq!(
+        view.link_at(web.x + 3, web.y + web.height / 2),
+        Some(Link::Web("https://example.org/tides".to_owned()))
+    );
+    assert_eq!(view.link_at(5, 5), None, "no link in the margin");
 
     // A file that is not a book fails cleanly.
     assert!(view.open(Path::new("/nonexistent/book.epub")).is_err());

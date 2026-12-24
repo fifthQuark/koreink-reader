@@ -82,6 +82,8 @@ mod ffi {
             words: c_int,
         ) -> *mut c_char;
         pub fn cre_view_compare(v: *mut View, a: *const c_char, b: *const c_char) -> c_int;
+        pub fn cre_view_link_at(v: *mut View, x: c_int, y: c_int) -> *mut c_char;
+        pub fn cre_view_set_css(v: *mut View, css: *const c_char) -> c_int;
         pub fn cre_font_faces() -> *mut c_char;
         pub fn cre_set_gamma_index(index: c_int) -> c_int;
     }
@@ -120,6 +122,12 @@ pub mod prop {
     /// Width of spaces between words, in percent of the font's.
     pub const WORD_SPACING: &str = "crengine.style.space.width.scale.percent";
 }
+
+/// The engine's stylesheet for EPUB and HTML books, which KOReader uses for them (its
+/// `frontend/document/credocument.lua`).
+pub const EPUB_CSS: &str = include_str!("../../../engine/crengine/cr3gui/data/epub.css");
+/// The engine's stylesheet for FB2 and plain text, as KOReader uses it.
+pub const FB2_CSS: &str = include_str!("../../../engine/crengine/cr3gui/data/fb2.css");
 
 /// One entry in a book's contents.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,6 +175,22 @@ pub struct TextBox {
     pub width: i32,
     /// Height.
     pub height: i32,
+}
+
+/// A link on the page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Link {
+    /// A footnote call: the note's place and its words.
+    Note {
+        /// Where the note is.
+        place: String,
+        /// The note's words.
+        text: String,
+    },
+    /// A place in the book.
+    Place(String),
+    /// An address outside the book, such as a web page.
+    Web(String),
 }
 
 /// Why something did not work. The engine gives no reasons, only success or failure.
@@ -373,6 +397,14 @@ impl View<'_> {
         (self.width, self.height)
     }
 
+    /// The stylesheet the book is laid out with, under the book's own: [`EPUB_CSS`] or
+    /// [`FB2_CSS`]. Set it before [`View::open`].
+    pub fn set_css(&mut self, css: &str) -> Result<(), Error> {
+        let c = cstring(css)?;
+        // SAFETY: `self.raw` is a live view; `c` is valid for the call.
+        Self::ok(unsafe { ffi::cre_view_set_css(self.raw, c.as_ptr()) })
+    }
+
     /// Open a book and lay it out.
     pub fn open(&mut self, path: &Path) -> Result<(), Error> {
         let p = path_cstring(path)?;
@@ -552,6 +584,26 @@ impl View<'_> {
         };
         // SAFETY: `self.raw` is a live view; both strings are valid for the call.
         unsafe { ffi::cre_view_compare(self.raw, x.as_ptr(), y.as_ptr()) }.cmp(&0)
+    }
+
+    /// The link at a point of the page, in pixels.
+    pub fn link_at(&mut self, x: i32, y: i32) -> Option<Link> {
+        // SAFETY: `self.raw` is a live view.
+        let text = owned(unsafe { ffi::cre_view_link_at(self.raw, x, y) })?;
+        let mut parts = text.splitn(4, '\t');
+        let kind = parts.next()?;
+        let href = parts.next()?.to_owned();
+        let target = parts.next().unwrap_or_default().to_owned();
+        let words = parts.next().unwrap_or_default().trim().to_owned();
+        match kind {
+            "note" if !target.is_empty() => Some(Link::Note {
+                place: target,
+                text: words,
+            }),
+            "page" if !target.is_empty() => Some(Link::Place(target)),
+            "web" => Some(Link::Web(href)),
+            _ => None,
+        }
     }
 
     /// The words between two places.

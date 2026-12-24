@@ -264,3 +264,13 @@ reader-note-title = Note
 # Note page buttons.
 reader-note-save = Save Note
 reader-note-delete = Delete Note
+# Footnote panel and other short panels on the page: close it.
+reader-close = Close
+# Footnote panel: go to where the note is in the book.
+reader-note-go = Go to Note
+# Button after following a link. { $page } is the page the link was on.
+reader-link-back = Back to Page { $page }
+# Panel for a link outside the book. { $address } is where it goes.
+reader-link-web = This link goes to { $address }, outside the book.
+# Button on that panel: copy the address.
+reader-link-copy = Copy Address

@@ -559,6 +559,99 @@ int cre_view_compare(cre_view *v, const char *a, const char *b) {
     }
 }
 
+// ----- Links and footnotes (docs/17, "Footnotes") -----
+
+static bool says_note(ldomNode *n, const lChar32 *word) {
+    if (!n || n->isText()) {
+        return false;
+    }
+    lString32 t = n->getAttributeValue((const lChar32 *)NULL, U"type");
+    lString32 r = n->getAttributeValue((const lChar32 *)NULL, U"role");
+    t.lowercase();
+    r.lowercase();
+    return t.pos(word) >= 0 || r.pos(word) >= 0;
+}
+
+// A short link text such as "1", "[12]", "*" or "iv", as footnote calls are written.
+static bool looks_like_call(lString32 text) {
+    text.trim();
+    if (text.empty() || text.length() > 5) {
+        return false;
+    }
+    for (int i = 0; i < text.length(); i++) {
+        lChar32 c = text[i];
+        bool ok = (c >= '0' && c <= '9') || c == '[' || c == ']' || c == '(' || c == ')' || c == '*' ||
+                  c == U'\u2020' || c == U'\u2021' || c == 'i' || c == 'v' || c == 'x';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The link under a point of the page, in window pixels, as
+// "kind\thref\ttarget\ttext": kind is "note" for a footnote call, "web" for an address outside the
+// book, "page" for a place in it; target is the place it goes to; text is a footnote's words.
+// Empty when there is no link there.
+char *cre_view_link_at(cre_view *v, int x, int y) {
+    try {
+        v->view->checkRender();
+        ldomXPointer p = v->view->getNodeByPoint(lvPoint(x, y), true, false);
+        if (p.isNull()) {
+            return dup8(lString8::empty_str);
+        }
+        ldomXPointer a;
+        lString32 href = p.getHRef(a);
+        if (href.empty()) {
+            return dup8(lString8::empty_str);
+        }
+        lString32 kind = U"page";
+        lString32 target;
+        lString32 text;
+        if (href[0] != '#' && href.pos(":") >= 0) {
+            kind = U"web";
+        } else if (href[0] == '#' && href.length() > 1) {
+            ldomDocument *doc = v->view->getDocument();
+            lString32 id = href.substr(1);
+            ldomNode *node = doc->getNodeById(doc->getAttrValueIndex(id.c_str()));
+            if (node) {
+                target = ldomXPointer(node, 0).toString();
+                ldomNode *link = a.isNull() ? NULL : a.getNode();
+                if (link && link->isText()) {
+                    link = link->getParentNode();
+                }
+                ldomNode *block = node;
+                // An anchor inside a paragraph: the paragraph holds the note's words.
+                if (block->getText().trim().length() < 2 && block->getParentNode()) {
+                    block = block->getParentNode();
+                }
+                bool note = says_note(link, U"noteref") || says_note(node, U"note") ||
+                            says_note(node->getParentNode(), U"note") ||
+                            (link && looks_like_call(link->getText()));
+                if (note) {
+                    kind = U"note";
+                    text = block->getText(' ', 8000);
+                    flatten(text);
+                }
+            }
+        }
+        lString32 out = kind + U"\t" + href + U"\t" + target + U"\t" + text;
+        return dup32(out);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// The engine's own stylesheet for a kind of book, as KOReader sets it before laying out.
+int cre_view_set_css(cre_view *v, const char *css) {
+    try {
+        v->view->setStyleSheet(lString8(css));
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
 char *cre_font_faces(void) {
     try {
         if (!fontMan) {

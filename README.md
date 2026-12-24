@@ -8,7 +8,7 @@ Status: milestone M4R. The reader opens EPUB and other books with CREngine, turn
 notes format, and has its menu: Contents, Notes, Search, Go to and the slider at the top; Text, Spacing, Page and Style
 at the bottom, kept for this book or all books; More with Sync My Place. Holding a word selects it, for a highlight, a
 note, Copy or Search, and pages can be bookmarked; these are kept in KOReader's `annotations` list. Page pictures,
-dictionaries, footnotes and links are still to come.
+dictionaries are still to come. Footnotes open in a panel; other links go to their place, with Back.
 
 ## Building
 

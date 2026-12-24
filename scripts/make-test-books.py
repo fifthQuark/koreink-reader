@@ -79,6 +79,51 @@ def plain() -> None:
                        compress_type=zipfile.ZIP_DEFLATED)
 
 
+def links() -> None:
+    """A two-chapter book with a footnote, a link to the next chapter and a link to a web page."""
+    one = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en">
+<head><title>One</title></head>
+<body><h1>One</h1>
+<p>The keeper wrote each tide<a id="r1" href="#fn1" epub:type="noteref">1</a> into a narrow book.</p>
+<p>The rest is in <a href="c2.xhtml#start">the second chapter</a>, and the tides are on
+<a href="https://example.org/tides">a web page</a>.</p>
+<aside id="fn1" epub:type="footnote"><p>Twice a day, except in the long summer.</p></aside>
+</body></html>
+"""
+    two = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>Two</title></head>
+<body><h1 id="start">Two</h1><p>Marker2 starts the second chapter.</p></body></html>
+"""
+    opf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>Tide Notes</dc:title><dc:creator>Test Author</dc:creator>
+<dc:language>en</dc:language><dc:identifier id="id">koreink-reader-test-links</dc:identifier>
+</metadata>
+<manifest>
+<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
+<item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/>
+</manifest>
+<spine><itemref idref="c1"/><itemref idref="c2"/></spine>
+</package>
+"""
+    container = """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>
+"""
+    with zipfile.ZipFile(ROOT / "links.epub", "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype", (2026, 1, 1, 0, 0, 0)), "application/epub+zip",
+                   compress_type=zipfile.ZIP_STORED)
+        files = {"META-INF/container.xml": container, "OEBPS/content.opf": opf,
+                 "OEBPS/c1.xhtml": one, "OEBPS/c2.xhtml": two}
+        for name, text in files.items():
+            z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), text,
+                       compress_type=zipfile.ZIP_DEFLATED)
+
+
 if __name__ == "__main__":
     ROOT.mkdir(parents=True, exist_ok=True)
     plain()
+    links()
