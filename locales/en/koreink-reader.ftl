@@ -21,11 +21,11 @@ reader-contents = Contents
 # Top panel tab: search the book.
 reader-search = Search
 # Top panel tab: go to a page.
-reader-go-to = Go to
+reader-go-to = Go To
 # Top panel: the button to the previous chapter, beside the slider.
-reader-previous-chapter = Previous chapter
+reader-previous-chapter = Previous Chapter
 # Top panel: the button to the next chapter, beside the slider.
-reader-next-chapter = Next chapter
+reader-next-chapter = Next Chapter
 # Top panel, under the slider, left: the chapter and how many pages of it are left. { $chapter } is its title, { $left } a number.
 reader-chapter-left = { $left ->
     [0] { $chapter }, last page
@@ -44,9 +44,9 @@ reader-tab-page = Page
 # Bottom panel tab: the book's own style and fonts, and hyphenation.
 reader-tab-style = Style
 # Bottom panel: changes are kept for this book only.
-reader-this-book = This book
+reader-this-book = This Book
 # Bottom panel: changes are kept for every book.
-reader-all-books = All books
+reader-all-books = All Books
 # Bottom panel: go back to the settings for all books.
 reader-reset = Reset
 
@@ -84,15 +84,15 @@ reader-less = Less
 reader-more = More
 
 # Spacing tab row: space between lines.
-reader-between-lines = Between lines
+reader-between-lines = Between Lines
 # Spacing tab: line spacing in percent, as in "100%". { $percent } is a number.
 reader-percent = { $percent }%
 # Spacing tab row: space between words.
-reader-between-words = Between words
+reader-between-words = Between Words
 # Spacing tab row: margins at the sides.
-reader-side-margins = Side margins
+reader-side-margins = Side Margins
 # Spacing tab row: margins at the top and bottom.
-reader-top-bottom = Top and bottom
+reader-top-bottom = Top and Bottom
 # A choice of three for spacing and margins: less.
 reader-small = Small
 # A choice of three for spacing and margins: the usual.
@@ -101,13 +101,13 @@ reader-medium = Medium
 reader-large = Large
 
 # Page tab row: the line under the page with the chapter and page number.
-reader-status-line = Status line
+reader-status-line = Status Line
 # Style tab row: use the styles that come with the book.
-reader-book-style = Book's own style
+reader-book-style = Book's Own Style
 # Style tab row: use the fonts that come with the book.
-reader-book-fonts = Book's own fonts
+reader-book-fonts = Book's Own Fonts
 # Style tab row: break long words at line ends, with a hyphen.
-reader-split-words = Split long words
+reader-split-words = Split Long Words
 # A switch's on side.
 reader-on = On
 # A switch's off side.
@@ -160,10 +160,10 @@ reader-go = Go
 # Go to page: the key that removes the last digit, for screen readers.
 reader-go-delete = Remove a digit
 # Go to page row: back to the page before the last jump.
-reader-go-back = Back to where I was
+reader-go-back = Back to Where I Was
 # Go to page row: the first page.
-reader-go-start = Start of the book
+reader-go-start = Start of the Book
 # Go to page row: where reading stopped last time.
-reader-go-last-read = Last page read
+reader-go-last-read = Last Page Read
 # Go to page: a page number on a row, as in "Page 41". { $page } is a number.
 reader-page-n = Page { $page }
