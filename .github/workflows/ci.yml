@@ -2,9 +2,10 @@
 # Build and test in Debian 14 and Alpine 3.24, x86_64 and aarch64, with the engine unmodified at
 # the KOReader release in engine/RELEASE (Kore Ink's docs/07).
 name: CI
+# Runs only when started by hand (Actions > CI > Run workflow), so the free minutes last
+# (the owner, 2026-12-24). Every change is checked locally first.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
