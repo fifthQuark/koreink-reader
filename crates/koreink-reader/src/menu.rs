@@ -172,6 +172,12 @@ impl Reader {
             self.open_menu();
             return true;
         }
+        // `side:left` and `side:right` tap that side of the page.
+        if let Some(side) = name.strip_prefix("side:") {
+            let w = f64::from(self.area.width().max(3));
+            self.tap_side(if side == "left" { 0.0 } else { w });
+            return true;
+        }
         if name == "close" {
             self.show_reading(false);
             return true;

@@ -123,6 +123,43 @@ def links() -> None:
                        compress_type=zipfile.ZIP_DEFLATED)
 
 
+def hebrew() -> None:
+    """A Hebrew book of three pages or more, read from right to left."""
+    words = "השעון שמעל משרד הנמל טעה כבר אחת עשרה שנים ואיש בעיר לא רצה לשמוע על תיקונו".split()
+    paras = "\n".join(
+        f"<p>שורה {n}. " + " ".join(words[(n + i) % len(words)] for i in range(70)) + ".</p>"
+        for n in range(1, 25))
+    one = f"""<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="he" dir="rtl"><head><title>פרק א</title></head>
+<body><h1>פרק א</h1>
+{paras}
+</body></html>
+"""
+    opf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>שעון הנמל</dc:title><dc:creator>Test Author</dc:creator>
+<dc:language>he</dc:language><dc:identifier id="id">koreink-reader-test-hebrew</dc:identifier>
+</metadata>
+<manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest>
+<spine page-progression-direction="rtl"><itemref idref="c1"/></spine>
+</package>
+"""
+    container = """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>
+"""
+    with zipfile.ZipFile(ROOT / "hebrew.epub", "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype", (2026, 1, 1, 0, 0, 0)), "application/epub+zip",
+                   compress_type=zipfile.ZIP_STORED)
+        files = {"META-INF/container.xml": container, "OEBPS/content.opf": opf,
+                 "OEBPS/c1.xhtml": one}
+        for name, text in files.items():
+            z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), text,
+                       compress_type=zipfile.ZIP_DEFLATED)
+
+
 def stardict(folder: str, name: str, kind: str, entries: dict) -> None:
     """A tiny StarDict dictionary in tests/dict/<folder>: .ifo, .idx and .dict, written here."""
     out = ROOT.parent / "dict" / folder
@@ -163,4 +200,5 @@ if __name__ == "__main__":
     ROOT.mkdir(parents=True, exist_ok=True)
     plain()
     links()
+    hebrew()
     dictionaries()

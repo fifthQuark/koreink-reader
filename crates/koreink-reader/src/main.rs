@@ -38,6 +38,10 @@ use style::Metrics;
 use text::Text;
 
 const APP_ID: &str = "org.koreink.Reader";
+/// Fonts for letters the book's font lacks, such as Hebrew in Literata, in the order tried.
+const FALLBACK_FONTS: &str = "Noto Serif|Noto Serif Hebrew|Noto Sans Hebrew|Noto Naskh Arabic|\
+Noto Sans Arabic|Noto Serif CJK JP|Noto Sans CJK JP|DejaVu Serif|DejaVu Sans|FreeSerif|FreeSans";
+
 /// The place is written this long after the last page turn, and when the window closes.
 const SAVE_AFTER: Duration = Duration::from_secs(2);
 
@@ -192,6 +196,14 @@ impl Reader {
         self.area.queue_draw();
         self.save_later();
         self.menu_page_changed();
+    }
+
+    /// A tap on a side of the page at `x`: the right side turns forward, or the left side in a
+    /// book read from right to left (docs/17).
+    pub(crate) fn tap_side(self: &Rc<Self>, x: f64) {
+        let w = f64::from(self.area.width().max(1));
+        let forward = (x > w / 2.0) != self.right_to_left();
+        self.turn(if forward { 1 } else { -1 });
     }
 
     /// True when this book's pages go from right to left.
@@ -398,11 +410,8 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
                 r.menu.prompt.set_visible(false);
             } else if r.tap_link(x, y) || r.tap_mark(x, y) {
                 // A tap on a link follows it; on a highlight, opens it.
-            } else if x < w / 3.0 {
-                // A book read from right to left turns forward on the left (docs/17).
-                r.turn(if r.right_to_left() { 1 } else { -1 });
-            } else if x > w * 2.0 / 3.0 {
-                r.turn(if r.right_to_left() { -1 } else { 1 });
+            } else if x < w / 3.0 || x > w * 2.0 / 3.0 {
+                r.tap_side(x);
             } else {
                 r.open_menu();
             }
@@ -544,7 +553,8 @@ fn main() -> glib::ExitCode {
     }
     let engine = cre_sys::Engine::new().ok().map(|mut e| {
         book::add_system_fonts(&mut e);
-        let _ = e.set_fallback_fonts("Noto Serif;Noto Sans CJK JP;DejaVu Serif;DejaVu Sans");
+        // The engine takes the names separated by "|", the first installed one used first.
+        let _ = e.set_fallback_fonts(FALLBACK_FONTS);
         // One engine for the life of the program.
         &mut *Box::leak(Box::new(e))
     });
