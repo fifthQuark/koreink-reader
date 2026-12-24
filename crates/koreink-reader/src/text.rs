@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Text for people, from `locales/<language>/koreink-reader.ftl` (Kore Ink's docs/15). English is
+//! built in, so a missing message shows English and never an id.
+
+use std::path::{Path, PathBuf};
+
+use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
+use unic_langid::LanguageIdentifier;
+
+const ENGLISH: &str = include_str!("../../../locales/en/koreink-reader.ftl");
+const FILE: &str = "koreink-reader.ftl";
+
+/// Messages in the interface language, then English.
+pub struct Text {
+    bundles: Vec<FluentBundle<FluentResource>>,
+}
+
+impl std::fmt::Debug for Text {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Text")
+            .field("bundles", &self.bundles.len())
+            .finish()
+    }
+}
+
+fn bundle(lang: LanguageIdentifier, source: String) -> Option<FluentBundle<FluentResource>> {
+    let res = FluentResource::try_new(source).ok()?;
+    let mut b = FluentBundle::new(vec![lang]);
+    // No invisible direction marks around numbers; the reader lays text out itself.
+    b.set_use_isolating(false);
+    b.add_resource(res).ok()?;
+    Some(b)
+}
+
+/// The language from `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG`, such as `ja` from `ja_JP.UTF-8`.
+fn requested() -> Option<LanguageIdentifier> {
+    for var in ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(v) = std::env::var(var) {
+            let first = v.split(':').next().unwrap_or("");
+            let tag = first
+                .split(['.', '@'])
+                .next()
+                .unwrap_or("")
+                .replace('_', "-");
+            if tag.is_empty() || tag == "C" || tag == "POSIX" {
+                continue;
+            }
+            if let Ok(l) = tag.parse::<LanguageIdentifier>() {
+                return Some(l);
+            }
+        }
+    }
+    None
+}
+
+fn dirs() -> Vec<PathBuf> {
+    let mut d = Vec::new();
+    if let Some(dir) = std::env::var_os("KOREINK_READER_LOCALE_DIR") {
+        d.push(PathBuf::from(dir));
+    }
+    let data =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    for dir in data.split(':').filter(|s| !s.is_empty()) {
+        d.push(Path::new(dir).join("koreink-reader/locales"));
+    }
+    d
+}
+
+impl Text {
+    /// Text in the environment's language.
+    pub fn from_env() -> Text {
+        let mut bundles = Vec::new();
+        if let Some(lang) = requested() {
+            let names = [lang.to_string(), lang.language.to_string()];
+            'found: for dir in dirs() {
+                for name in &names {
+                    if name == "en" {
+                        break 'found;
+                    }
+                    if let Ok(src) = std::fs::read_to_string(dir.join(name).join(FILE))
+                        && let Some(b) = bundle(lang.clone(), src)
+                    {
+                        bundles.push(b);
+                        break 'found;
+                    }
+                }
+            }
+        }
+        let en: LanguageIdentifier = unic_langid::langid!("en");
+        if let Some(b) = bundle(en, ENGLISH.to_owned()) {
+            bundles.push(b);
+        }
+        Text { bundles }
+    }
+
+    /// Message `id` with `args`.
+    pub fn get(&self, id: &str, args: Option<&FluentArgs<'_>>) -> String {
+        for b in &self.bundles {
+            if let Some(pattern) = b.get_message(id).and_then(|m| m.value()) {
+                let mut errors = Vec::new();
+                return b.format_pattern(pattern, args, &mut errors).into_owned();
+            }
+        }
+        id.to_owned()
+    }
+
+    /// "87 of 240".
+    pub fn page_of(&self, page: usize, pages: usize) -> String {
+        let mut args = FluentArgs::new();
+        args.set("page", page);
+        args.set("pages", pages);
+        self.get("reader-page-of", Some(&args))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn english_is_built_in() {
+        let t = Text { bundles: vec![] };
+        assert_eq!(t.get("reader-page-of", None), "reader-page-of");
+        let en: LanguageIdentifier = unic_langid::langid!("en");
+        let t = Text {
+            bundles: bundle(en, ENGLISH.to_owned()).into_iter().collect(),
+        };
+        assert_eq!(t.page_of(87, 240), "87 of 240");
+    }
+
+    #[test]
+    fn every_language_has_only_english_ids() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales");
+        let ids = |s: &str| -> Vec<String> {
+            s.lines()
+                .filter(|l| !l.starts_with('#') && l.contains(" = "))
+                .map(|l| l.split(" = ").next().unwrap_or("").to_owned())
+                .collect()
+        };
+        let english = ids(ENGLISH);
+        for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            let src = std::fs::read_to_string(entry.path().join(FILE)).unwrap_or_default();
+            for id in ids(&src) {
+                assert!(
+                    english.contains(&id),
+                    "{id} in {:?} is not in English",
+                    entry.path()
+                );
+            }
+            assert!(
+                FluentResource::try_new(src).is_ok(),
+                "{:?} parses",
+                entry.path()
+            );
+        }
+    }
+}

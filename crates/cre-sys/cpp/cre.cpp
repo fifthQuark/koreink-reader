@@ -82,7 +82,8 @@ cre_view *cre_view_new(int width, int height) {
         v->view->setPageHeaderInfo(0);
         CRPropRef props = LVCreatePropsContainer();
         props->setInt(PROP_REQUESTED_DOM_VERSION, gDOMVersionCurrent);
-        props->setInt(PROP_STATUS_LINE, 0);
+        // 1: no top bar from the engine, as in KOReader when its own status line is used.
+        props->setInt(PROP_STATUS_LINE, 1);
         v->view->propsApply(props);
         v->view->Resize(width, height);
         return v;
@@ -257,6 +258,39 @@ char *cre_view_page_text(cre_view *v) {
     try {
         v->view->checkRender();
         return dup32(v->view->getPageText(false));
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+char *cre_view_chapter(cre_view *v) {
+    try {
+        v->view->checkRender();
+        LVTocItem *toc = v->view->getToc();
+        if (!toc) {
+            return nullptr;
+        }
+        int page = v->view->getCurPage();
+        // The deepest entry that starts on or before this page.
+        LVTocItem *best = nullptr;
+        LVTocItem *level = toc;
+        for (;;) {
+            LVTocItem *next = nullptr;
+            for (int i = 0; i < level->getChildCount(); i++) {
+                LVTocItem *c = level->getChild(i);
+                if (c->getPage() <= page) {
+                    next = c;
+                } else {
+                    break;
+                }
+            }
+            if (!next) {
+                break;
+            }
+            best = next;
+            level = next;
+        }
+        return best ? dup32(best->getName()) : nullptr;
     } catch (...) {
         return nullptr;
     }

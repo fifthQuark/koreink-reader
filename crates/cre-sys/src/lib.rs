@@ -53,6 +53,7 @@ mod ffi {
         pub fn cre_view_title(v: *mut View) -> *mut c_char;
         pub fn cre_view_authors(v: *mut View) -> *mut c_char;
         pub fn cre_view_page_text(v: *mut View) -> *mut c_char;
+        pub fn cre_view_chapter(v: *mut View) -> *mut c_char;
     }
 }
 
@@ -320,6 +321,12 @@ impl View<'_> {
     pub fn title(&mut self) -> String {
         // SAFETY: `self.raw` is a live view.
         owned(unsafe { ffi::cre_view_title(self.raw) }).unwrap_or_default()
+    }
+
+    /// The title of the chapter the page shown is in, the deepest one in the contents.
+    pub fn chapter(&mut self) -> Option<String> {
+        // SAFETY: `self.raw` is a live view.
+        owned(unsafe { ffi::cre_view_chapter(self.raw) }).filter(|s| !s.is_empty())
     }
 
     /// The book's authors.

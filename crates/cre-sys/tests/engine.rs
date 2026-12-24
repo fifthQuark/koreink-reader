@@ -52,6 +52,10 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
     view.go_to_page(pages - 1).unwrap();
     assert_eq!(view.page(), pages - 1);
     assert!(view.page_text().contains("Marker5"));
+    // The chapter the page is in, from the contents.
+    assert_eq!(view.chapter().as_deref(), Some("Chapter 5"));
+    view.go_to_page(0).unwrap();
+    assert_eq!(view.chapter().as_deref(), Some("Chapter 1"));
 
     // Drawing: dark text on a light page, every pixel opaque.
     let mut pixels = vec![0u32; 600 * 800];
