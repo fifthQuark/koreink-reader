@@ -1120,8 +1120,9 @@ impl Reader {
         display.append(&inner);
         page.append(&display);
 
-        // The keypad.
+        // The keypad. Digits keep their places in right-to-left languages, as on a phone.
         let grid = gtk::Grid::new();
+        grid.set_direction(gtk::TextDirection::Ltr);
         grid.set_row_spacing(u32::try_from(m.gap).unwrap_or(8));
         grid.set_column_spacing(u32::try_from(m.gap).unwrap_or(8));
         grid.set_column_homogeneous(true);
@@ -1150,6 +1151,7 @@ impl Reader {
         }
         let delete =
             parts::icon_button("caret-left", m.touch / 2, &t.tr("reader-go-delete"), false);
+        delete.set_child(Some(&parts::icon_as_is("caret-left", m.touch / 2)));
         delete.add_css_class("ki-reader-key");
         {
             let r = Rc::clone(self);
