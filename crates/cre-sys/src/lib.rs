@@ -54,6 +54,16 @@ mod ffi {
         pub fn cre_view_authors(v: *mut View) -> *mut c_char;
         pub fn cre_view_page_text(v: *mut View) -> *mut c_char;
         pub fn cre_view_chapter(v: *mut View) -> *mut c_char;
+        pub fn cre_view_toc(v: *mut View) -> *mut c_char;
+        pub fn cre_view_page_of(v: *mut View, xpointer: *const c_char) -> c_int;
+        pub fn cre_view_find(
+            v: *mut View,
+            pattern: *const c_char,
+            most: c_int,
+            ignore_accents: c_int,
+        ) -> *mut c_char;
+        pub fn cre_font_faces() -> *mut c_char;
+        pub fn cre_set_gamma_index(index: c_int) -> c_int;
     }
 }
 
@@ -79,6 +89,40 @@ pub mod prop {
     pub const MARGIN_RIGHT: &str = "crengine.page.margin.right";
     /// The DOM version positions are written in (docs/07: set it as KOReader does).
     pub const DOM_VERSION: &str = "crengine.render.requested_dom_version";
+    /// Font weight: 400 is regular, 700 bold, in between synthesized.
+    pub const FONT_WEIGHT: &str = "font.face.base.weight";
+    /// Use the book's own styles, 1 or 0.
+    pub const BOOK_STYLES: &str = "crengine.doc.embedded.styles.enabled";
+    /// Use the book's own fonts, 1 or 0.
+    pub const BOOK_FONTS: &str = "crengine.doc.embedded.fonts.enabled";
+    /// Hyphenation, 1 or 0.
+    pub const HYPHENATION: &str = "crengine.textlang.hyphenation.enabled";
+    /// Width of spaces between words, in percent of the font's.
+    pub const WORD_SPACING: &str = "crengine.style.space.width.scale.percent";
+}
+
+/// One entry in a book's contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TocEntry {
+    /// 1 for top-level chapters, 2 for parts inside them, and so on.
+    pub level: u32,
+    /// The page it starts on, from 0.
+    pub page: usize,
+    /// Its place, an XPointer.
+    pub place: String,
+    /// Its title.
+    pub title: String,
+}
+
+/// One place a search found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// The page, from 0.
+    pub page: usize,
+    /// The place, an XPointer.
+    pub place: String,
+    /// A few words around it.
+    pub words: String,
 }
 
 /// Why something did not work. The engine gives no reasons, only success or failure.
@@ -158,6 +202,20 @@ impl Engine {
         }
     }
 
+    /// The font faces the engine knows, by name, sorted.
+    pub fn font_faces(&self) -> Vec<String> {
+        faces()
+    }
+
+    /// Text contrast as KOReader's gamma index: 15 is normal, lower is softer, higher darker.
+    pub fn set_gamma_index(&mut self, index: i32) -> Result<(), Error> {
+        // SAFETY: the font manager exists while the engine does.
+        match unsafe { ffi::cre_set_gamma_index(index) } {
+            0 => Err(Error::Failed),
+            _ => Ok(()),
+        }
+    }
+
     /// How many font faces are known.
     pub fn font_count(&self) -> usize {
         // SAFETY: the font manager exists while the engine does.
@@ -210,6 +268,19 @@ impl Drop for Engine {
         // later Engine reuses it.
         IN_USE.store(false, Ordering::SeqCst);
     }
+}
+
+fn faces() -> Vec<String> {
+    // SAFETY: called only while an engine, and so the font manager, exists.
+    let mut faces: Vec<String> = owned(unsafe { ffi::cre_font_faces() })
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect();
+    faces.sort();
+    faces.dedup();
+    faces
 }
 
 /// One book on pages of a fixed size.
@@ -333,6 +404,68 @@ impl View<'_> {
     pub fn authors(&mut self) -> String {
         // SAFETY: `self.raw` is a live view.
         owned(unsafe { ffi::cre_view_authors(self.raw) }).unwrap_or_default()
+    }
+
+    /// The contents, in order, with nested entries after their parent.
+    pub fn toc(&mut self) -> Vec<TocEntry> {
+        // SAFETY: `self.raw` is a live view.
+        let text = owned(unsafe { ffi::cre_view_toc(self.raw) }).unwrap_or_default();
+        text.lines()
+            .filter_map(|l| {
+                let mut parts = l.splitn(4, '\t');
+                Some(TocEntry {
+                    level: parts.next()?.parse().ok()?,
+                    page: parts.next()?.parse().ok()?,
+                    place: parts.next()?.to_owned(),
+                    title: parts.next()?.trim().to_owned(),
+                })
+            })
+            .collect()
+    }
+
+    /// The page, from 0, that holds `xpointer`.
+    pub fn page_of(&mut self, xpointer: &str) -> Option<usize> {
+        let x = cstring(xpointer).ok()?;
+        // SAFETY: `self.raw` is a live view; `x` is valid for the call.
+        usize::try_from(unsafe { ffi::cre_view_page_of(self.raw, x.as_ptr()) }).ok()
+    }
+
+    /// Search the whole book for `pattern`, ignoring case (and accents with `ignore_accents`),
+    /// at most `most` places, in book order.
+    pub fn find(&mut self, pattern: &str, most: usize, ignore_accents: bool) -> Vec<Found> {
+        let (Ok(p), Ok(m)) = (cstring(pattern), int(most)) else {
+            return Vec::new();
+        };
+        // SAFETY: `self.raw` is a live view; `p` is valid for the call.
+        let text = owned(unsafe {
+            ffi::cre_view_find(self.raw, p.as_ptr(), m, c_int::from(ignore_accents))
+        })
+        .unwrap_or_default();
+        text.lines()
+            .filter_map(|l| {
+                let mut parts = l.splitn(3, '\t');
+                Some(Found {
+                    page: parts.next()?.parse().ok()?,
+                    place: parts.next()?.to_owned(),
+                    words: parts.next()?.trim().to_owned(),
+                })
+            })
+            .collect()
+    }
+
+    /// The font faces the engine knows, as [`Engine::font_faces`], while the engine lends itself
+    /// to this view.
+    pub fn font_faces(&self) -> Vec<String> {
+        faces()
+    }
+
+    /// Text contrast, as [`Engine::set_gamma_index`]. The page must be drawn again.
+    pub fn set_gamma_index(&mut self, index: i32) -> Result<(), Error> {
+        // SAFETY: the font manager exists while the engine does, and the view holds it.
+        match unsafe { ffi::cre_set_gamma_index(index) } {
+            0 => Err(Error::Failed),
+            _ => Ok(()),
+        }
     }
 
     /// The words on the page shown.

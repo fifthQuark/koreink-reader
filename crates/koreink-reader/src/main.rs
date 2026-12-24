@@ -3,10 +3,16 @@
 //!
 //! The book fills the window with one status line: the chapter on the left, the page on the right.
 //! Tap or swipe the sides, or press the page keys, to turn pages; each turn is one redraw. The place
-//! is kept in KOReader's settings format in the reader's own notes folder (docs/07).
+//! is kept in KOReader's settings format in the reader's own notes folder (docs/07). A tap in the
+//! middle opens the menu (`menu.rs`).
 #![forbid(unsafe_code)]
 
 mod book;
+mod control;
+mod menu;
+mod parts;
+mod settings;
+mod style;
 mod text;
 
 use std::cell::{Cell, RefCell};
@@ -18,7 +24,9 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use gtk4 as gtk;
 
-use book::{Book, Look};
+use book::Book;
+use settings::Settings;
+use style::Metrics;
 use text::Text;
 
 const APP_ID: &str = "org.koreink.Reader";
@@ -28,17 +36,33 @@ const SAVE_AFTER: Duration = Duration::from_secs(2);
 struct Options {
     book: Option<PathBuf>,
     dark: bool,
+    /// `--press NAME` and `--type NAME=TEXT`, for screenshots and checks, three seconds apart.
+    steps: Vec<(String, Option<String>)>,
 }
 
 fn options() -> Options {
     let mut o = Options {
         book: None,
         dark: kore_ink_dark(),
+        steps: Vec::new(),
     };
-    for a in std::env::args_os().skip(1) {
+    let mut args = std::env::args_os().skip(1);
+    while let Some(a) = args.next() {
         match a.to_str() {
             Some("--dark") => o.dark = true,
             Some("--light") => o.dark = false,
+            Some("--press") => {
+                if let Some(n) = args.next().and_then(|n| n.into_string().ok()) {
+                    o.steps.push((n, None));
+                }
+            }
+            Some("--type") => {
+                if let Some(v) = args.next().and_then(|n| n.into_string().ok())
+                    && let Some((n, t)) = v.split_once('=')
+                {
+                    o.steps.push((n.to_owned(), Some(t.to_owned())));
+                }
+            }
             _ => o.book = Some(PathBuf::from(a)),
         }
     }
@@ -64,16 +88,27 @@ fn kore_ink_dark() -> bool {
 }
 
 struct Reader {
-    text: Text,
+    text: Rc<Text>,
     options: Options,
     engine: RefCell<Option<&'static mut cre_sys::Engine>>,
     book: RefCell<Option<Book>>,
     failed: Cell<bool>,
     area: gtk::DrawingArea,
+    status: gtk::Box,
     chapter: gtk::Label,
     pages: gtk::Label,
     message: gtk::Label,
     save_round: Cell<u64>,
+    /// The reading page, then the menu's pages over it.
+    stack: gtk::Stack,
+    window: RefCell<Option<gtk::ApplicationWindow>>,
+    css: gtk::CssProvider,
+    css_text: RefCell<String>,
+    metrics: Cell<Metrics>,
+    /// The settings for all books, from `reader.conf`.
+    all_books: RefCell<Settings>,
+    /// The menu's state and widgets.
+    menu: menu::Menu,
 }
 
 impl Reader {
@@ -89,12 +124,23 @@ impl Reader {
         let Some(engine) = self.engine.borrow_mut().take() else {
             return;
         };
-        let look = Look::for_size(width, height, self.options.dark);
         let root = book::notes_root();
-        match Book::open(engine, &path, width, height, look, Some(&root)) {
+        let all = self.all_books.borrow().clone();
+        match Book::open(
+            engine,
+            &path,
+            width,
+            height,
+            &all,
+            self.options.dark,
+            Some(&root),
+        ) {
             Ok(b) => {
                 *self.book.borrow_mut() = Some(b);
                 self.update_status();
+                if let Ok(full) = path.canonicalize() {
+                    control::reading(&full);
+                }
             }
             Err(_) => self.fail(self.text.get("reader-cannot-open", None)),
         }
@@ -114,14 +160,25 @@ impl Reader {
         self.pages.set_text(&self.text.page_of(page, pages));
         self.chapter
             .set_text(&book.chapter().unwrap_or_else(|| book.title()));
+        self.status.set_visible(book.settings().status_line);
+    }
+
+    /// After the page moved or changed: the status line, the page, the menu and saving.
+    fn page_changed(self: &Rc<Self>) {
+        self.update_status();
+        self.area.queue_draw();
+        self.save_later();
+        self.menu_page_changed();
     }
 
     fn turn(self: &Rc<Self>, n: i32) {
+        // A list in the menu takes the page turn buttons while it is shown (docs/17).
+        if self.menu_turn(n) {
+            return;
+        }
         let turned = self.book.borrow_mut().as_mut().is_some_and(|b| b.turn(n));
         if turned {
-            self.update_status();
-            self.area.queue_draw();
-            self.save_later();
+            self.page_changed();
         }
     }
 
@@ -143,6 +200,19 @@ impl Reader {
         if let Some(b) = self.book.borrow_mut().as_mut() {
             b.save();
         }
+    }
+
+    /// The stylesheet for a window `width` by `height`, loaded again only when it changes.
+    fn restyle(&self, width: i32, height: i32) {
+        let (css, m) = style::stylesheet(width, height, self.options.dark);
+        let side = width * 3 / 40;
+        let pad = height / 60;
+        let css = format!("{css}\n.ki-reader-status {{ padding: 0 {side}px {pad}px {side}px; }}\n");
+        if self.css_text.borrow().as_str() != css {
+            self.css.load_from_string(&css);
+            *self.css_text.borrow_mut() = css;
+        }
+        self.metrics.set(m);
     }
 
     fn draw(&self, cr: &cairo::Context, width: i32, height: i32) {
@@ -192,49 +262,45 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     window.set_decorated(false);
     window.fullscreen();
 
+    window.add_css_class("koreink");
+    window.add_css_class("koreink-reader");
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     reader.area.set_vexpand(true);
     reader.area.set_hexpand(true);
     column.append(&reader.area);
     column.append(&reader.message);
 
-    let status = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    status.add_css_class("ki-reader-status");
+    reader.status.add_css_class("ki-reader-status");
     reader.chapter.set_xalign(0.0);
     reader.chapter.set_hexpand(true);
     reader.chapter.set_ellipsize(gtk::pango::EllipsizeMode::End);
     reader.pages.set_xalign(1.0);
-    status.append(&reader.chapter);
-    status.append(&reader.pages);
-    column.append(&status);
-    window.set_child(Some(&column));
+    reader.status.append(&reader.chapter);
+    reader.status.append(&reader.pages);
+    column.append(&reader.status);
 
-    // Colors and the status line's size and margins, from the window's size.
-    let css = gtk::CssProvider::new();
+    // The menu's two panels lie over the page, which stays visible between them (docs/17).
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&column));
+    reader.menu.attach(&overlay);
+    reader.stack.add_named(&overlay, Some(menu::READING));
+    reader
+        .stack
+        .set_transition_type(gtk::StackTransitionType::None);
+    window.set_child(Some(&reader.stack));
+    *reader.window.borrow_mut() = Some(window.clone());
+
     if let Some(display) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
             &display,
-            &css,
+            &reader.css,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+        if style::register_icons(&display).is_err() {
+            eprintln!("koreink-reader: the icons could not be loaded");
+        }
     }
-    let dark = reader.options.dark;
-    let style = move |w: i32, h: i32| {
-        let (fg, bg) = if dark {
-            ("#ffffff", "#000000")
-        } else {
-            ("#000000", "#ffffff")
-        };
-        let size = (h / 50).max(10);
-        let side = w * 3 / 40;
-        css.load_from_string(&format!(
-            "window, .ki-reader-status {{ background-color: {bg}; color: {fg}; }}\n\
-             .ki-reader-status {{ font-size: {size}px; padding: 0 {side}px {pad}px {side}px; }}\n\
-             label {{ color: {fg}; }}",
-            pad = h / 60
-        ));
-    };
-    style(600, 800);
+    reader.restyle(600, 800);
     {
         let r = Rc::clone(reader);
         reader
@@ -243,8 +309,19 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
     }
     {
         let r = Rc::clone(reader);
-        reader.area.connect_resize(move |_, w, h| {
-            style(w, h);
+        window.connect_default_height_notify(move |w| {
+            r.restyle(w.default_width(), w.default_height())
+        });
+    }
+    {
+        let r = Rc::clone(reader);
+        reader.area.connect_resize(move |_, _, _| {
+            if let Some(w) = r.window.borrow().as_ref() {
+                let (ww, wh) = (w.width(), w.height());
+                if ww > 0 && wh > 0 {
+                    r.restyle(ww, wh);
+                }
+            }
             r.update_status();
         });
     }
@@ -258,10 +335,15 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
                 return;
             }
             let w = f64::from(g.widget().map(|w| w.width()).unwrap_or(1));
-            if x < w / 3.0 {
+            if r.menu_open() {
+                // A tap on the page closes the menu (docs/17).
+                r.close_menu();
+            } else if x < w / 3.0 {
                 r.turn(-1);
             } else if x > w * 2.0 / 3.0 {
                 r.turn(1);
+            } else {
+                r.open_menu();
             }
         });
     }
@@ -284,6 +366,25 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
         let r = Rc::clone(reader);
         keys.connect_key_pressed(move |_, key, _, _| {
             use gdk::Key;
+            match key {
+                Key::Escape => {
+                    r.menu_back();
+                    return glib::Propagation::Stop;
+                }
+                Key::Menu | Key::F1 => {
+                    if r.menu_open() {
+                        r.close_menu();
+                    } else {
+                        r.open_menu();
+                    }
+                    return glib::Propagation::Stop;
+                }
+                _ => {}
+            }
+            // Typing in a field is not turning pages.
+            if r.typing() {
+                return glib::Propagation::Proceed;
+            }
             let n = match key {
                 Key::Page_Down
                 | Key::Right
@@ -313,6 +414,15 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
         });
     }
     window.present();
+    for (i, (name, typed)) in reader.options.steps.iter().cloned().enumerate() {
+        let r = Rc::clone(reader);
+        let after = Duration::from_secs(3 * (u64::try_from(i).unwrap_or(0) + 1));
+        glib::timeout_add_local_once(after, move || {
+            if !r.press(&name, typed.as_deref()) {
+                eprintln!("koreink-reader: nothing shown is named {name:?}");
+            }
+        });
+    }
 }
 
 fn main() -> glib::ExitCode {
@@ -321,7 +431,7 @@ fn main() -> glib::ExitCode {
         // No display to show the book on; GTK has already said why.
         return glib::ExitCode::FAILURE;
     }
-    let text = Text::from_env();
+    let text = Rc::new(Text::from_env());
     let engine = cre_sys::Engine::new().ok().map(|mut e| {
         book::add_system_fonts(&mut e);
         let _ = e.set_fallback_fonts("Noto Serif;Noto Sans CJK JP;DejaVu Serif;DejaVu Sans");
@@ -329,17 +439,26 @@ fn main() -> glib::ExitCode {
         &mut *Box::leak(Box::new(e))
     });
     let message = gtk::Label::new(None);
+    let all_books = settings::load_all_books(settings::conf_file().as_deref());
     let reader = Rc::new(Reader {
+        menu: menu::Menu::new(),
         text,
         options,
         engine: RefCell::new(engine),
         book: RefCell::new(None),
         failed: Cell::new(false),
         area: gtk::DrawingArea::new(),
+        status: gtk::Box::new(gtk::Orientation::Horizontal, 12),
         chapter: gtk::Label::new(None),
         pages: gtk::Label::new(None),
         message,
         save_round: Cell::new(0),
+        stack: gtk::Stack::new(),
+        window: RefCell::new(None),
+        css: gtk::CssProvider::new(),
+        css_text: RefCell::new(String::new()),
+        metrics: Cell::new(Metrics::plain(600, 800)),
+        all_books: RefCell::new(all_books),
     });
     reader.message.set_visible(false);
     reader.message.set_vexpand(true);

@@ -296,4 +296,127 @@ char *cre_view_chapter(cre_view *v) {
     }
 }
 
+// Tabs and line ends inside a text would break the lines handed to Rust.
+static void flatten(lString32 &s) {
+    lChar32 *p = s.modify();
+    for (int i = 0; i < s.length(); i++) {
+        if (p[i] == U'\t' || p[i] == U'\n' || p[i] == U'\r') {
+            p[i] = U' ';
+        }
+    }
+}
+
+static void toc_lines(LVTocItem *item, lString32 &out) {
+    for (int i = 0; i < item->getChildCount(); i++) {
+        LVTocItem *c = item->getChild(i);
+        lString32 name = c->getName();
+        flatten(name);
+        out << lString32::itoa(c->getLevel()) << U"\t" << lString32::itoa(c->getPage()) << U"\t"
+            << c->getPath() << U"\t" << name << U"\n";
+        toc_lines(c, out);
+    }
+}
+
+// The contents, one entry a line: level, page (from 0), place, title, separated by tabs.
+char *cre_view_toc(cre_view *v) {
+    try {
+        v->view->checkRender();
+        LVTocItem *toc = v->view->getToc();
+        if (!toc) {
+            return dup8(lString8::empty_str);
+        }
+        lString32 out;
+        toc_lines(toc, out);
+        return dup32(out);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// The page (from 0) a place is on, or -1.
+int cre_view_page_of(cre_view *v, const char *xpointer) {
+    try {
+        v->view->checkRender();
+        ldomXPointer p = v->view->getDocument()->createXPointer(Utf8ToUnicode(xpointer));
+        if (p.isNull()) {
+            return -1;
+        }
+        return v->view->getBookmarkPage(p);
+    } catch (...) {
+        return -1;
+    }
+}
+
+// Every match of `pattern` in the whole book, ignoring case (and accents, with `ignore_accents`), at most
+// `most`, with spaces, apostrophes and hyphens folded: one a line, page (from 0), place, then a few
+// words around it, separated by tabs.
+char *cre_view_find(cre_view *v, const char *pattern, int most, int ignore_accents) {
+    try {
+        v->view->checkRender();
+        lString32 pat = Utf8ToUnicode(pattern);
+        if (pat.empty()) {
+            return dup8(lString8::empty_str);
+        }
+        ldomXRangeList matches;
+        lString32 out;
+        lUInt32 flags = LDOM_FIND_TEXT_MATCH_ACROSS_TEXT_NODES | LDOM_FIND_TEXT_COLLAPSE_CONSECUTIVE_SPACES |
+                        LDOM_FIND_TEXT_FOLD_SPACES | LDOM_FIND_TEXT_FOLD_APOSTROPHES | LDOM_FIND_TEXT_FOLD_HYPHENS;
+        if (ignore_accents) {
+            flags |= LDOM_FIND_TEXT_IGNORE_DIACRITICS;
+        }
+        if (v->view->getDocument()->findText(pat, true, false, -1, -1, matches, most, -1, -1, false, flags)) {
+            for (int i = 0; i < matches.length(); i++) {
+                ldomXRange *r = matches[i];
+                int page = v->view->getBookmarkPage(r->getStart());
+                // A few words before and after, as KOReader shows them.
+                ldomXPointerEx a = r->getStart();
+                for (int w = 0; w < 6 && a.prevVisibleWordStart(); w++) {
+                }
+                ldomXPointerEx b = r->getEnd();
+                for (int w = 0; w < 6 && b.nextVisibleWordEnd(); w++) {
+                }
+                ldomXRange before(a, r->getStart());
+                ldomXRange after(r->getEnd(), b);
+                lString32 words = before.getRangeText(' ') + r->getRangeText(' ') + after.getRangeText(' ');
+                flatten(words);
+                out << lString32::itoa(page) << U"\t" << r->getStart().toString() << U"\t" << words << U"\n";
+            }
+        }
+        return dup32(out);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// Font faces the engine knows, one a line.
+char *cre_font_faces(void) {
+    try {
+        if (!fontMan) {
+            return nullptr;
+        }
+        lString32Collection faces;
+        fontMan->getFaceList(faces);
+        lString32 out;
+        for (int i = 0; i < faces.length(); i++) {
+            out << faces[i] << U"\n";
+        }
+        return dup32(out);
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+// Text contrast: KOReader's gamma index (crengine's table, 15 is 1.0).
+int cre_set_gamma_index(int index) {
+    try {
+        if (!fontMan) {
+            return 0;
+        }
+        fontMan->SetGammaIndex(index);
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+
 }  // extern "C"

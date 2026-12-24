@@ -104,6 +104,35 @@ impl Text {
         id.to_owned()
     }
 
+    /// Message `id` with no arguments.
+    pub fn tr(&self, id: &str) -> String {
+        self.get(id, None)
+    }
+
+    /// Message `id` with number arguments.
+    pub fn num(&self, id: &str, args: &[(&str, usize)]) -> String {
+        let mut a = FluentArgs::new();
+        for (name, value) in args {
+            a.set(*name, *value);
+        }
+        self.get(id, Some(&a))
+    }
+
+    /// "The Night Watch, 31 pages left".
+    pub fn chapter_left(&self, chapter: &str, left: usize) -> String {
+        let mut a = FluentArgs::new();
+        a.set("chapter", chapter);
+        a.set("left", left);
+        self.get("reader-chapter-left", Some(&a))
+    }
+
+    /// "Literata (usual)".
+    pub fn font_default(&self, font: &str) -> String {
+        let mut a = FluentArgs::new();
+        a.set("font", font);
+        self.get("reader-font-default", Some(&a))
+    }
+
     /// "87 of 240".
     pub fn page_of(&self, page: usize, pages: usize) -> String {
         let mut args = FluentArgs::new();
@@ -126,6 +155,19 @@ mod tests {
             bundles: bundle(en, ENGLISH.to_owned()).into_iter().collect(),
         };
         assert_eq!(t.page_of(87, 240), "87 of 240");
+        assert_eq!(
+            t.chapter_left("The Night Watch", 31),
+            "The Night Watch, 31 pages left"
+        );
+        assert_eq!(t.chapter_left("Six", 1), "Six, 1 page left");
+        assert_eq!(
+            t.num("reader-found", &[("places", 38), ("chapters", 6)]),
+            "38 places in 6 chapters"
+        );
+        assert_eq!(
+            t.num("reader-found", &[("places", 1), ("chapters", 1)]),
+            "1 place in 1 chapter"
+        );
     }
 
     #[test]
