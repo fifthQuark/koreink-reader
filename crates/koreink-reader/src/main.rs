@@ -432,6 +432,9 @@ fn main() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
     let text = Rc::new(Text::from_env());
+    if text.rtl() {
+        gtk::Widget::set_default_direction(gtk::TextDirection::Rtl);
+    }
     let engine = cre_sys::Engine::new().ok().map(|mut e| {
         book::add_system_fonts(&mut e);
         let _ = e.set_fallback_fonts("Noto Serif;Noto Sans CJK JP;DejaVu Serif;DejaVu Sans");

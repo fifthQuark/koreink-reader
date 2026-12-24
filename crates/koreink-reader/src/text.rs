@@ -13,21 +13,29 @@ const FILE: &str = "koreink-reader.ftl";
 /// Messages in the interface language, then English.
 pub struct Text {
     bundles: Vec<FluentBundle<FluentResource>>,
+    rtl: bool,
 }
 
 impl std::fmt::Debug for Text {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Text")
             .field("bundles", &self.bundles.len())
+            .field("rtl", &self.rtl)
             .finish()
     }
 }
 
+/// Languages written right to left (Kore Ink's docs/15).
+const RIGHT_TO_LEFT: [&str; 9] = ["ar", "ckb", "dv", "fa", "he", "ps", "sd", "ur", "yi"];
+
 fn bundle(lang: LanguageIdentifier, source: String) -> Option<FluentBundle<FluentResource>> {
+    let rtl = RIGHT_TO_LEFT.contains(&lang.language.as_str());
     let res = FluentResource::try_new(source).ok()?;
     let mut b = FluentBundle::new(vec![lang]);
-    // No invisible direction marks around numbers; the reader lays text out itself.
-    b.set_use_isolating(false);
+    // Left-to-right languages need no invisible direction marks. Right-to-left ones keep them
+    // around every inserted value, so an English chapter title sits right in a Hebrew line
+    // (Kore Ink's docs/15).
+    b.set_use_isolating(rtl);
     b.add_resource(res).ok()?;
     Some(b)
 }
@@ -70,6 +78,7 @@ impl Text {
     /// Text in the environment's language.
     pub fn from_env() -> Text {
         let mut bundles = Vec::new();
+        let mut rtl = false;
         if let Some(lang) = requested() {
             let names = [lang.to_string(), lang.language.to_string()];
             'found: for dir in dirs() {
@@ -80,6 +89,7 @@ impl Text {
                     if let Ok(src) = std::fs::read_to_string(dir.join(name).join(FILE))
                         && let Some(b) = bundle(lang.clone(), src)
                     {
+                        rtl = RIGHT_TO_LEFT.contains(&lang.language.as_str());
                         bundles.push(b);
                         break 'found;
                     }
@@ -90,7 +100,12 @@ impl Text {
         if let Some(b) = bundle(en, ENGLISH.to_owned()) {
             bundles.push(b);
         }
-        Text { bundles }
+        Text { bundles, rtl }
+    }
+
+    /// True when the menus are in a right-to-left language, so they are mirrored.
+    pub fn rtl(&self) -> bool {
+        self.rtl
     }
 
     /// Message `id` with `args`.
@@ -148,11 +163,15 @@ mod tests {
 
     #[test]
     fn english_is_built_in() {
-        let t = Text { bundles: vec![] };
+        let t = Text {
+            bundles: vec![],
+            rtl: false,
+        };
         assert_eq!(t.get("reader-page-of", None), "reader-page-of");
         let en: LanguageIdentifier = unic_langid::langid!("en");
         let t = Text {
             bundles: bundle(en, ENGLISH.to_owned()).into_iter().collect(),
+            rtl: false,
         };
         assert_eq!(t.page_of(87, 240), "87 of 240");
         assert_eq!(
@@ -167,6 +186,21 @@ mod tests {
         assert_eq!(
             t.num("reader-found", &[("places", 1), ("chapters", 1)]),
             "1 place in 1 chapter"
+        );
+    }
+
+    #[test]
+    fn hebrew_keeps_inserted_values_apart() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales/he");
+        let src = std::fs::read_to_string(root.join(FILE)).unwrap_or_default();
+        let he: LanguageIdentifier = unic_langid::langid!("he");
+        let t = Text {
+            bundles: bundle(he, src).into_iter().collect(),
+            rtl: true,
+        };
+        assert_eq!(
+            t.chapter_left("The Night Watch", 2),
+            "\u{2068}The Night Watch\u{2069}, נשארו \u{2068}2\u{2069} דפים"
         );
     }
 

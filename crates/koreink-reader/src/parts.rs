@@ -32,7 +32,24 @@ pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
 }
 
 /// A bundled icon at `px` pixels.
+/// Direction icons are mirrored in right-to-left languages (Kore Ink's docs/10). Clocks, media
+/// and logos never are.
 pub fn icon(name: &str, px: i32) -> gtk::Image {
+    let name = if gtk::Widget::default_direction() == gtk::TextDirection::Rtl {
+        match name {
+            "caret-left" => "caret-right",
+            "caret-right" => "caret-left",
+            other => other,
+        }
+    } else {
+        name
+    };
+    icon_as_is(name, px)
+}
+
+/// A bundled icon at `px` pixels, never mirrored, for things that keep their direction, such as
+/// the keypad.
+pub fn icon_as_is(name: &str, px: i32) -> gtk::Image {
     let i = gtk::Image::from_icon_name(&format!("ki-{name}-symbolic"));
     i.set_pixel_size(px);
     i.set_accessible_role(gtk::AccessibleRole::Presentation);
