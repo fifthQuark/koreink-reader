@@ -17,6 +17,7 @@ mod marks_ui;
 mod menu;
 mod parts;
 mod settings;
+mod status_ui;
 mod style;
 mod sync;
 mod sync_ui;
@@ -37,6 +38,10 @@ use style::Metrics;
 use text::Text;
 
 const APP_ID: &str = "org.koreink.Reader";
+/// Fonts for letters the book's font lacks, such as Hebrew in Literata, in the order tried.
+const FALLBACK_FONTS: &str = "Noto Serif|Noto Serif Hebrew|Noto Sans Hebrew|Noto Naskh Arabic|\
+Noto Sans Arabic|Noto Serif CJK JP|Noto Sans CJK JP|DejaVu Serif|DejaVu Sans|FreeSerif|FreeSans";
+
 /// The place is written this long after the last page turn, and when the window closes.
 const SAVE_AFTER: Duration = Duration::from_secs(2);
 
@@ -193,6 +198,22 @@ impl Reader {
         self.menu_page_changed();
     }
 
+    /// A tap on a side of the page at `x`: the right side turns forward, or the left side in a
+    /// book read from right to left (docs/17).
+    pub(crate) fn tap_side(self: &Rc<Self>, x: f64) {
+        let w = f64::from(self.area.width().max(1));
+        let forward = (x > w / 2.0) != self.right_to_left();
+        self.turn(if forward { 1 } else { -1 });
+    }
+
+    /// True when this book's pages go from right to left.
+    fn right_to_left(&self) -> bool {
+        self.book
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|b| b.right_to_left())
+    }
+
     fn turn(self: &Rc<Self>, n: i32) {
         // A list in the menu takes the page turn buttons while it is shown (docs/17).
         if self.menu_turn(n) {
@@ -210,6 +231,9 @@ impl Reader {
         if turned {
             self.page_changed();
             self.link_page_turned();
+        } else if n > 0 && self.book.borrow_mut().as_mut().is_some_and(|b| b.at_end()) {
+            // Past the last page: ask whether the book is finished.
+            self.reached_end();
         }
     }
 
@@ -386,10 +410,8 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
                 r.menu.prompt.set_visible(false);
             } else if r.tap_link(x, y) || r.tap_mark(x, y) {
                 // A tap on a link follows it; on a highlight, opens it.
-            } else if x < w / 3.0 {
-                r.turn(-1);
-            } else if x > w * 2.0 / 3.0 {
-                r.turn(1);
+            } else if x < w / 3.0 || x > w * 2.0 / 3.0 {
+                r.tap_side(x);
             } else {
                 r.open_menu();
             }
@@ -429,7 +451,8 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
                 return;
             }
             if vx.abs() > vy.abs() && vx.abs() > 200.0 {
-                r.turn(if vx < 0.0 { 1 } else { -1 });
+                let forward = (vx < 0.0) != r.right_to_left();
+                r.turn(if forward { 1 } else { -1 });
             }
         });
     }
@@ -464,19 +487,13 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
             if r.typing() {
                 return glib::Propagation::Proceed;
             }
+            // Left and right follow the book's direction; page turn buttons always go on.
+            let back = if r.right_to_left() { 1 } else { -1 };
             let n = match key {
-                Key::Page_Down
-                | Key::Right
-                | Key::Down
-                | Key::space
-                | Key::KP_Page_Down
-                | Key::KP_Right => 1,
-                Key::Page_Up
-                | Key::Left
-                | Key::Up
-                | Key::BackSpace
-                | Key::KP_Page_Up
-                | Key::KP_Left => -1,
+                Key::Page_Down | Key::Down | Key::space | Key::KP_Page_Down => 1,
+                Key::Page_Up | Key::Up | Key::BackSpace | Key::KP_Page_Up => -1,
+                Key::Right | Key::KP_Right => -back,
+                Key::Left | Key::KP_Left => back,
                 _ => return glib::Propagation::Proceed,
             };
             r.turn(n);
@@ -536,7 +553,8 @@ fn main() -> glib::ExitCode {
     }
     let engine = cre_sys::Engine::new().ok().map(|mut e| {
         book::add_system_fonts(&mut e);
-        let _ = e.set_fallback_fonts("Noto Serif;Noto Sans CJK JP;DejaVu Serif;DejaVu Sans");
+        // The engine takes the names separated by "|", the first installed one used first.
+        let _ = e.set_fallback_fonts(FALLBACK_FONTS);
         // One engine for the life of the program.
         &mut *Box::leak(Box::new(e))
     });

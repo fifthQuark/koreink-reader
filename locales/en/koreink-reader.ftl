@@ -297,3 +297,18 @@ reader-dict-off = Off in Settings
 reader-dict-up = Move Up
 # Button: drop this book's own order.
 reader-dict-use-kore-ink = Use the Order for All Books
+# More page heading over this book's own settings.
+reader-this-book-heading = This Book
+# More row and page title: the book's status.
+reader-status = Book Status
+# The statuses, as Kore Ink's Library has them.
+reader-status-not-started = Not Started
+reader-status-reading = Reading
+reader-status-paused = Paused
+reader-status-finished = Finished
+reader-status-did-not-finish = Did Not Finish
+# At the bottom of the last page, after a page turn. { $title } is the book's title.
+reader-end-ask = You reached the end of { $title }. Mark it as finished?
+# Buttons of that question.
+reader-end-not-yet = Not Yet
+reader-end-finished = Mark Finished

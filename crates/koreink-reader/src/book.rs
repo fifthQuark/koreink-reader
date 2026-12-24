@@ -84,6 +84,32 @@ pub struct Book {
     selection: Option<(Selection, Style, String)>,
 }
 
+/// A book's status, as Kore Ink's Library shows it (docs/design `BookStatus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Not opened yet.
+    NotStarted,
+    /// Being read.
+    Reading,
+    /// Put aside for now.
+    Paused,
+    /// Read to the end.
+    Finished,
+    /// Given up.
+    DidNotFinish,
+}
+
+impl Status {
+    /// Every status, in the order shown.
+    pub const ALL: [Status; 5] = [
+        Status::NotStarted,
+        Status::Reading,
+        Status::Paused,
+        Status::Finished,
+        Status::DidNotFinish,
+    ];
+}
+
 /// The font for books when none is chosen in the menu and Kore Ink offers none.
 pub const DEFAULT_FONT: &str = "Literata";
 
@@ -592,6 +618,63 @@ impl Book {
         self.notes.changed = true;
     }
 
+    /// The book's status (Kore Ink's docs/07): KOReader's `summary.status`, with Did Not Finish
+    /// kept in a field of its own because KOReader writes it as `abandoned`, the same as Paused.
+    pub fn status(&self) -> Status {
+        let summary = self.notes.table.table("summary");
+        match summary.and_then(|s| s.text("status")) {
+            Some("complete") => Status::Finished,
+            Some("abandoned")
+                if summary.and_then(|s| s.text("koreink_status")) == Some("did_not_finish") =>
+            {
+                Status::DidNotFinish
+            }
+            Some("abandoned") => Status::Paused,
+            Some("reading") => Status::Reading,
+            _ if self.notes.table.text("last_xpointer").is_some() => Status::Reading,
+            _ => Status::NotStarted,
+        }
+    }
+
+    /// Set the book's status, keeping the rest of KOReader's `summary`, such as a rating.
+    pub fn set_status(&mut self, status: Status) {
+        let mut summary = self
+            .notes
+            .table
+            .table("summary")
+            .cloned()
+            .unwrap_or_default();
+        let (koreader, ours) = match status {
+            Status::NotStarted => (None, None),
+            Status::Reading => (Some("reading"), None),
+            Status::Paused => (Some("abandoned"), None),
+            Status::Finished => (Some("complete"), None),
+            Status::DidNotFinish => (Some("abandoned"), Some("did_not_finish")),
+        };
+        summary.set_field("status", koreader.map_or(Value::Nil, Value::text));
+        summary.set_field("koreink_status", ours.map_or(Value::Nil, Value::text));
+        let today = gtk4::glib::DateTime::now_local()
+            .and_then(|d| d.format("%Y-%m-%d"))
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        summary.set_field("modified", Value::text(&today));
+        self.notes.table.set_field("summary", Value::Table(summary));
+        self.notes.changed = true;
+    }
+
+    /// True when pages turn from right to left: books in Hebrew, Arabic, Persian, Urdu and
+    /// Yiddish, by their language.
+    pub fn right_to_left(&mut self) -> bool {
+        let lang = self.view.language().to_ascii_lowercase();
+        let short = lang.split(['-', '_']).next().unwrap_or("");
+        matches!(short, "he" | "iw" | "ar" | "fa" | "ur" | "yi")
+    }
+
+    /// True on the last page.
+    pub fn at_end(&mut self) -> bool {
+        self.view.page() + 1 >= self.view.page_count()
+    }
+
     /// The link at a point of the page, in pixels.
     pub fn link_at(&mut self, x: i32, y: i32) -> Option<Link> {
         self.view.link_at(x, y)
@@ -923,10 +1006,22 @@ mod tests {
         );
         assert_eq!(b.marks().len(), 1);
 
+        // Status, as KOReader keeps it.
+        assert_eq!(b.status(), Status::Reading, "a saved place means reading");
+        b.set_status(Status::DidNotFinish);
+        assert_eq!(b.status(), Status::DidNotFinish);
+        b.set_status(Status::Paused);
+        assert_eq!(b.status(), Status::Paused);
+        b.set_status(Status::Finished);
+        assert!(!b.right_to_left(), "an English book");
+
         assert!(b.save());
         let Ok(Some(Value::Table(back))) = sdr::file::load(&file) else {
             panic!("saved file")
         };
+        let summary = back.table("summary").unwrap_or_else(|| panic!("summary"));
+        assert_eq!(summary.text("status"), Some("complete"));
+        assert_eq!(summary.text("koreink_status"), None);
         let kept = Marks::read(&back).all();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].note.as_deref(), Some("compare with chapter one"));
