@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Telling Kore Ink which book is open, so it can keep reading times (Kore Ink's docs/01, the
-//! control socket's `reading` command). Nothing happens when the reader runs without Kore Ink.
+//! control socket's `reading` command), and when a page was turned, so it redraws the whole
+//! screen with the new page rather than only the text that changed (`page-turned`). Nothing
+//! happens when the reader runs without Kore Ink.
 
 use std::io::Write as _;
 use std::os::unix::net::UnixStream;
@@ -53,6 +55,22 @@ pub fn reading(path: &Path) {
     });
 }
 
+/// The line sent when a page was turned.
+const PAGE_TURNED: &str = "{\"cmd\":\"page-turned\"}\n";
+
+/// Say that a page was turned. Sent before the new page is drawn and without waiting for a
+/// thread, so Kore Ink has it by the time the page arrives; a socket that does not take it at
+/// once is given up on.
+pub fn page_turned() {
+    let Some(sock) = socket_path() else {
+        return;
+    };
+    if let Ok(mut s) = UnixStream::connect(sock) {
+        let _ = s.set_write_timeout(Some(Duration::from_millis(50)));
+        let _ = s.write_all(PAGE_TURNED.as_bytes());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +82,11 @@ mod tests {
             Some("{\"cmd\":\"reading\",\"path\":\"/b/a \\\"q\\\"\\\\.epub\"}\n")
         );
         assert_eq!(line(Path::new("relative.epub")), None);
+    }
+
+    #[test]
+    fn the_page_turned_line() {
+        assert_eq!(PAGE_TURNED, "{\"cmd\":\"page-turned\"}\n");
     }
 
     #[test]

@@ -15,6 +15,34 @@ pub const WEIGHTS: [f64; 6] = [-1.0, -0.5, 0.0, 0.5, 1.0, 3.0];
 pub const LINE_SPACINGS: [u32; 12] = [80, 85, 90, 95, 100, 105, 110, 115, 120, 130, 140, 150];
 /// Text sizes in points.
 pub const SIZES: std::ops::RangeInclusive<u32> = 6..=40;
+/// Space between words, in percent of the font's own.
+pub const WORD_SPACINGS: [u32; 13] = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200];
+/// Side margins, in percent of the page's width.
+pub const SIDE_MARGINS: [u32; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15];
+/// Top margin, in percent of the page's height; the bottom one is a quarter of it.
+pub const TOP_MARGINS: [u32; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15];
+
+/// The step of `steps` nearest to `n`.
+pub fn nearest(steps: &[u32], n: f64) -> Option<u32> {
+    steps.iter().copied().min_by(|a, b| {
+        (f64::from(*a) - n)
+            .abs()
+            .total_cmp(&(f64::from(*b) - n).abs())
+    })
+}
+
+/// The step `by` steps away from `now` in `steps`, stopping at the ends.
+pub fn step(steps: &[u32], now: u32, by: i32) -> u32 {
+    let i = steps
+        .iter()
+        .position(|s| *s == now)
+        .or_else(|| nearest(steps, f64::from(now)).and_then(|n| steps.iter().position(|s| *s == n)))
+        .unwrap_or(0);
+    let j = i
+        .saturating_add_signed(by as isize)
+        .min(steps.len().saturating_sub(1));
+    steps.get(j).copied().unwrap_or(now)
+}
 
 /// Text contrast (KOReader's gamma index: 10 is 0.8, 15 is 1.0, 25 is 1.45).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -49,34 +77,14 @@ impl Contrast {
     }
 }
 
-/// A choice of three sizes, for margins and word spacing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Three {
-    /// Less.
-    Small,
-    /// The usual.
-    #[default]
-    Medium,
-    /// More.
-    Large,
-}
-
-impl Three {
-    fn key(self) -> &'static str {
-        match self {
-            Three::Small => "small",
-            Three::Medium => "medium",
-            Three::Large => "large",
-        }
-    }
-
-    fn from_key(k: &str) -> Option<Three> {
-        match k {
-            "small" => Some(Three::Small),
-            "medium" => Some(Three::Medium),
-            "large" => Some(Three::Large),
-            _ => None,
-        }
+/// Kept by earlier versions instead of a number: Small, Medium or Large, for word spacing and
+/// margins. Read as the number nearest to what it meant.
+fn old_three(k: &str, small: u32, medium: u32, large: u32) -> Option<u32> {
+    match k {
+        "small" => Some(small),
+        "medium" => Some(medium),
+        "large" => Some(large),
+        _ => None,
     }
 }
 
@@ -93,12 +101,12 @@ pub struct Settings {
     pub contrast: Contrast,
     /// Line spacing in percent, one of [`LINE_SPACINGS`].
     pub line_spacing: u32,
-    /// Space between words.
-    pub word_spacing: Three,
-    /// Side margins.
-    pub margins: Three,
-    /// Top and bottom margins.
-    pub top_bottom: Three,
+    /// Space between words in percent, one of [`WORD_SPACINGS`].
+    pub word_spacing: u32,
+    /// Side margins in percent of the page's width, one of [`SIDE_MARGINS`].
+    pub margins: u32,
+    /// Top margin in percent of the page's height, one of [`TOP_MARGINS`].
+    pub top_bottom: u32,
     /// Show the status line under the page.
     pub status_line: bool,
     /// Use the book's own styles.
@@ -117,9 +125,9 @@ impl Default for Settings {
             weight: 0.0,
             contrast: Contrast::Normal,
             line_spacing: 100,
-            word_spacing: Three::Medium,
-            margins: Three::Medium,
-            top_bottom: Three::Medium,
+            word_spacing: 100,
+            margins: 8,
+            top_bottom: 5,
             status_line: true,
             book_styles: true,
             book_fonts: true,
@@ -168,15 +176,15 @@ impl Settings {
             ),
             (
                 "koreink_word_spacing",
-                Some(Kept::Text(self.word_spacing.key().to_owned())),
+                Some(Kept::Number(f64::from(self.word_spacing))),
             ),
             (
                 "koreink_margins",
-                Some(Kept::Text(self.margins.key().to_owned())),
+                Some(Kept::Number(f64::from(self.margins))),
             ),
             (
                 "koreink_top_bottom",
-                Some(Kept::Text(self.top_bottom.key().to_owned())),
+                Some(Kept::Number(f64::from(self.top_bottom))),
             ),
             ("koreink_status_line", b(self.status_line)),
             ("copt_embedded_css", b(self.book_styles)),
@@ -242,18 +250,21 @@ impl Settings {
                 }
             }
             "koreink_word_spacing" => {
-                if let Some(t) = text(v).as_deref().and_then(Three::from_key) {
-                    self.word_spacing = t;
+                let old = text(v).and_then(|t| old_three(&t, 80, 100, 130));
+                if let Some(n) = old.or_else(|| num(v).and_then(|n| nearest(&WORD_SPACINGS, n))) {
+                    self.word_spacing = n;
                 }
             }
             "koreink_margins" => {
-                if let Some(t) = text(v).as_deref().and_then(Three::from_key) {
-                    self.margins = t;
+                let old = text(v).and_then(|t| old_three(&t, 2, 8, 15));
+                if let Some(n) = old.or_else(|| num(v).and_then(|n| nearest(&SIDE_MARGINS, n))) {
+                    self.margins = n;
                 }
             }
             "koreink_top_bottom" => {
-                if let Some(t) = text(v).as_deref().and_then(Three::from_key) {
-                    self.top_bottom = t;
+                let old = text(v).and_then(|t| old_three(&t, 2, 5, 10));
+                if let Some(n) = old.or_else(|| num(v).and_then(|n| nearest(&TOP_MARGINS, n))) {
+                    self.top_bottom = n;
                 }
             }
             "koreink_status_line" => {
@@ -374,31 +385,21 @@ impl Settings {
 
     /// Side margins in pixels for a page `width` pixels wide.
     pub fn side_px(&self, width: usize) -> i32 {
-        let w = i32::try_from(width).unwrap_or(600);
-        match self.margins {
-            Three::Small => w / 40,
-            Three::Medium => w * 3 / 40,
-            Three::Large => w * 6 / 40,
-        }
+        let w = i64::try_from(width).unwrap_or(600);
+        i32::try_from(w * i64::from(self.margins) / 100).unwrap_or(0)
     }
 
-    /// Top and bottom margins in pixels for a page `height` pixels tall.
+    /// Top and bottom margins in pixels for a page `height` pixels tall: the bottom one is a
+    /// quarter of the top one, as the status line sits under it.
     pub fn top_bottom_px(&self, height: usize) -> (i32, i32) {
-        let h = i32::try_from(height).unwrap_or(800);
-        match self.top_bottom {
-            Three::Small => (h / 40, h / 160),
-            Three::Medium => (h / 20, h / 80),
-            Three::Large => (h / 10, h / 30),
-        }
+        let h = i64::try_from(height).unwrap_or(800);
+        let top = i32::try_from(h * i64::from(self.top_bottom) / 100).unwrap_or(0);
+        (top, top / 4)
     }
 
     /// The engine's word spacing, in percent.
     pub fn word_spacing_percent(&self) -> i32 {
-        match self.word_spacing {
-            Three::Small => 80,
-            Three::Medium => 100,
-            Three::Large => 130,
-        }
+        i32::try_from(self.word_spacing).unwrap_or(100)
     }
 
     /// The engine's font weight: 400, or 700 when Kore Ink offers books in bold, and the
@@ -452,9 +453,9 @@ mod tests {
             weight: 0.5,
             contrast: Contrast::Darker,
             line_spacing: 120,
-            word_spacing: Three::Large,
-            margins: Three::Small,
-            top_bottom: Three::Large,
+            word_spacing: 130,
+            margins: 2,
+            top_bottom: 10,
             status_line: false,
             book_styles: false,
             book_fonts: true,
@@ -466,7 +467,26 @@ mod tests {
         );
         assert_eq!(odd.size, 12, "out of range is ignored");
         assert_eq!(odd.line_spacing, 120, "the nearest step");
-        assert_eq!(odd.margins, Three::Medium);
+        assert_eq!(odd.margins, 8);
+    }
+
+    #[test]
+    fn spacing_and_margins_are_numbers_and_old_sizes_still_read() {
+        let old = Settings::from_conf(
+            "koreink_word_spacing = \"large\"\nkoreink_margins = \"small\"\nkoreink_top_bottom = \"medium\"\n",
+        );
+        assert_eq!((old.word_spacing, old.margins, old.top_bottom), (130, 2, 5));
+        let odd = Settings::from_conf(
+            "koreink_word_spacing = 133\nkoreink_margins = 11\nkoreink_top_bottom = 99\n",
+        );
+        assert_eq!(
+            (odd.word_spacing, odd.margins, odd.top_bottom),
+            (130, 10, 15)
+        );
+        assert_eq!(step(&SIDE_MARGINS, 8, 1), 9);
+        assert_eq!(step(&SIDE_MARGINS, 15, 1), 15, "stops at the end");
+        assert_eq!(step(&SIDE_MARGINS, 0, -1), 0, "stops at the start");
+        assert_eq!(step(&WORD_SPACINGS, 104, -1), 90, "from the nearest step");
     }
 
     #[test]
@@ -507,7 +527,8 @@ mod tests {
             .font_px(800),
             47
         );
-        assert_eq!(s.side_px(600), 45);
+        assert_eq!(s.side_px(600), 48);
+        assert_eq!(s.top_bottom_px(800), (40, 10));
         assert_eq!(s.weight_value(false), 400);
         assert_eq!(s.weight_value(true), 700);
         let thicker = Settings { weight: 3.0, ..s };
