@@ -957,13 +957,13 @@ mod tests {
         let pages_before = b.pages();
         let here = b.position();
         let bigger = Settings {
-            size: 20,
+            size: 40,
             ..b.settings().clone()
         };
         b.change_look(&bigger, true);
         assert!(b.pages() > pages_before, "{} > {pages_before}", b.pages());
-        assert_eq!(b.settings().size, 20);
-        assert_eq!(b.notes.table.number("copt_font_size"), Some(20.0));
+        assert_eq!(b.settings().size, 40);
+        assert_eq!(b.notes.table.number("copt_font_size"), Some(40.0));
         let words = here.unwrap_or_default();
         assert!(b.position().is_some_and(|p| !p.is_empty()) && !words.is_empty());
         // Back to all books: the book's own choice is gone.
