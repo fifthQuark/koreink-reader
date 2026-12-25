@@ -13,8 +13,20 @@ use sdr::{Table, Value};
 pub const WEIGHTS: [f64; 6] = [-1.0, -0.5, 0.0, 0.5, 1.0, 3.0];
 /// Line spacing steps, in percent.
 pub const LINE_SPACINGS: [u32; 12] = [80, 85, 90, 95, 100, 105, 110, 115, 120, 130, 140, 150];
-/// Text sizes in points.
-pub const SIZES: std::ops::RangeInclusive<u32> = 6..=40;
+/// Text sizes, in KOReader's own unit (`copt_font_size`), so a size means the same in both
+/// readers: pixels on a screen 600 pixels across, larger in step with larger screens. KOReader's
+/// default is 22.
+pub const SIZES: std::ops::RangeInclusive<u32> = 12..=72;
+/// Earlier versions kept the size in points, 12 by default, under the same name. Read them as
+/// the same size in KOReader's unit.
+fn size_from_points(pt: f64) -> f64 {
+    (pt * 22.0 / 12.0)
+        .round()
+        .clamp(f64::from(*SIZES.start()), f64::from(*SIZES.end()))
+}
+/// Written beside the size, so a size kept in KOReader's unit is never read as points.
+const SIZE_UNIT_KEY: &str = "koreink_size_unit";
+const SIZE_UNIT: &str = "koreader";
 /// Space between words, in percent of the font's own.
 pub const WORD_SPACINGS: [u32; 13] = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 175, 200];
 /// Side margins, in percent of the page's width.
@@ -88,6 +100,16 @@ fn old_three(k: &str, small: u32, medium: u32, large: u32) -> Option<u32> {
     }
 }
 
+/// `kept` for `key`, with a size in points turned into KOReader's unit.
+fn in_points_or(kept: Kept, key: &str, in_points: bool) -> Kept {
+    match kept {
+        Kept::Number(n) if in_points && key == "copt_font_size" && (6.0..=40.0).contains(&n) => {
+            Kept::Number(size_from_points(n))
+        }
+        other => other,
+    }
+}
+
 /// Everything the menu sets.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -121,7 +143,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             font: None,
-            size: 12,
+            size: 22,
             weight: 0.0,
             contrast: Contrast::Normal,
             line_spacing: 100,
@@ -137,7 +159,7 @@ impl Default for Settings {
 }
 
 /// One setting's name in a notes file and in `reader.conf`.
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 13] = [
     "font_face",
     "copt_font_size",
     "copt_font_base_weight",
@@ -150,6 +172,7 @@ const KEYS: [&str; 12] = [
     "copt_embedded_css",
     "copt_embedded_fonts",
     "hyphenation",
+    SIZE_UNIT_KEY,
 ];
 
 /// A setting's value, as kept.
@@ -190,6 +213,7 @@ impl Settings {
             ("copt_embedded_css", b(self.book_styles)),
             ("copt_embedded_fonts", b(self.book_fonts)),
             ("hyphenation", b(self.hyphenation)),
+            (SIZE_UNIT_KEY, Some(Kept::Text(SIZE_UNIT.to_owned()))),
         ]
     }
 
@@ -294,6 +318,11 @@ impl Settings {
     /// Read the settings for all books from `reader.conf`'s text, over the defaults.
     pub fn from_conf(text: &str) -> Settings {
         let mut s = Settings::default();
+        // Only Kore Ink Reader writes this file, so a size with no unit beside it is in points.
+        let in_points = !text.lines().any(|l| {
+            l.split_once('=')
+                .is_some_and(|(k, v)| k.trim() == SIZE_UNIT_KEY && v.contains(SIZE_UNIT))
+        });
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -310,7 +339,7 @@ impl Settings {
                     Err(_) => Kept::Text(v.to_owned()),
                 },
             };
-            s.take(k, &kept);
+            s.take(k, &in_points_or(kept, k, in_points));
         }
         s
     }
@@ -338,12 +367,19 @@ impl Settings {
     /// These settings with one book's own choices over them.
     pub fn with_book(&self, notes: &Table) -> Settings {
         let mut s = self.clone();
+        // A book's notes are shared with KOReader. Earlier versions of this reader wrote the size
+        // in points, always with `koreink_word_spacing` and never with the unit; KOReader writes
+        // neither.
+        let in_points =
+            notes.field(SIZE_UNIT_KEY).is_none() && notes.field("koreink_word_spacing").is_some();
         for k in KEYS {
             match notes.field(k) {
                 Some(Value::Str(b)) => {
                     s.take(k, &Kept::Text(String::from_utf8_lossy(b).into_owned()))
                 }
-                Some(Value::Number(n)) => s.take(k, &Kept::Number(*n)),
+                Some(Value::Number(n)) => {
+                    s.take(k, &in_points_or(Kept::Number(*n), k, in_points));
+                }
                 Some(Value::Bool(b)) => s.take(k, &Kept::Number(if *b { 1.0 } else { 0.0 })),
                 _ => {}
             }
@@ -375,11 +411,12 @@ impl Settings {
         }
     }
 
-    /// The text size in pixels for a page `height` pixels tall: 12 points is a 34th of it.
-    pub fn font_px(&self, height: usize) -> i32 {
-        let h = f64::from(u32::try_from(height).unwrap_or(800));
+    /// The text size in pixels for a page `width` by `height`, as KOReader works it out: the
+    /// size is in pixels on a screen 600 pixels across its shorter side, and grows with it.
+    pub fn font_px(&self, width: usize, height: usize) -> i32 {
+        let short = f64::from(u32::try_from(width.min(height)).unwrap_or(600).max(1));
         #[expect(clippy::cast_possible_truncation, reason = "a font size")]
-        let px = (h / 34.0 * f64::from(self.size) / 12.0).round() as i32;
+        let px = (f64::from(self.size) * short / 600.0).round() as i32;
         px.max(6)
     }
 
@@ -465,7 +502,7 @@ mod tests {
         let odd = Settings::from_conf(
             "copt_font_size = 900\ncopt_line_spacing = 123\nkoreink_margins = \"huge\"\nnonsense\n",
         );
-        assert_eq!(odd.size, 12, "out of range is ignored");
+        assert_eq!(odd.size, 22, "out of range is ignored");
         assert_eq!(odd.line_spacing, 120, "the nearest step");
         assert_eq!(odd.margins, 8);
     }
@@ -487,6 +524,29 @@ mod tests {
         assert_eq!(step(&SIDE_MARGINS, 15, 1), 15, "stops at the end");
         assert_eq!(step(&SIDE_MARGINS, 0, -1), 0, "stops at the start");
         assert_eq!(step(&WORD_SPACINGS, 104, -1), 90, "from the nearest step");
+    }
+
+    #[test]
+    fn sizes_in_points_from_earlier_versions_become_koreaders_unit() {
+        // reader.conf from an earlier version: 12 points is KOReader's 22.
+        assert_eq!(Settings::from_conf("copt_font_size = 12\n").size, 22);
+        assert_eq!(Settings::from_conf("copt_font_size = 18\n").size, 33);
+        let now = Settings::default().to_conf();
+        assert!(now.contains("koreink_size_unit = \"koreader\""));
+        assert_eq!(
+            Settings::from_conf(&now.replace("copt_font_size = 22", "copt_font_size = 30")).size,
+            30
+        );
+        // A book's notes written by an earlier version of this reader.
+        let all = Settings::default();
+        let mut ours = Table::new();
+        ours.set_field("copt_font_size", Value::Number(12.0));
+        ours.set_field("koreink_word_spacing", Value::text("medium"));
+        assert_eq!(all.with_book(&ours).size, 22);
+        // Written by KOReader: its own unit already.
+        let mut koreader = Table::new();
+        koreader.set_field("copt_font_size", Value::Number(26.0));
+        assert_eq!(all.with_book(&koreader).size, 26);
     }
 
     #[test]
@@ -518,14 +578,15 @@ mod tests {
     #[test]
     fn sizes_in_pixels() {
         let s = Settings::default();
-        assert_eq!(s.font_px(800), 24);
+        assert_eq!(s.font_px(600, 800), 22);
+        assert_eq!(s.font_px(1264, 1680), 46, "the Boox, as KOReader has it");
         assert_eq!(
             Settings {
                 size: 24,
                 ..s.clone()
             }
-            .font_px(800),
-            47
+            .font_px(600, 800),
+            24
         );
         assert_eq!(s.side_px(600), 48);
         assert_eq!(s.top_bottom_px(800), (40, 10));

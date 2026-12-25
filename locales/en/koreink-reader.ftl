@@ -54,8 +54,9 @@ reader-reset = Reset
 reader-font = Font
 # Text tab row: the text size.
 reader-size = Size
-# Text tab: the text size, as in "12 pt". { $size } is a number.
-reader-size-pt = { $size } pt
+# Text tab: the text size as a plain number, as in "22", in the same unit KOReader uses, so it
+# has no unit after it. { $size } is a number.
+reader-size-value = { $size }
 # Text tab row: how thick the letters are drawn.
 reader-thickness = Thickness
 # Thickness, thinnest step.

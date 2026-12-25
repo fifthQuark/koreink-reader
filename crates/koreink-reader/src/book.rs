@@ -198,7 +198,7 @@ impl Book {
         // A font chosen in the menu, else the one Kore Ink offers (Settings > Fonts).
         let offered = crate::style::offered();
         let _ = v.set_string(prop::FONT_FACE, s.font.as_deref().unwrap_or(&offered.font));
-        let _ = v.set_int(prop::FONT_SIZE, s.font_px(h));
+        let _ = v.set_int(prop::FONT_SIZE, s.font_px(w, h));
         let _ = v.set_int(prop::FONT_WEIGHT, s.weight_value(offered.bold));
         let _ = v.set_int(
             prop::LINE_SPACING,
