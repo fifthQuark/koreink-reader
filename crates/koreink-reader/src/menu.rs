@@ -18,7 +18,10 @@ use gtk4 as gtk;
 
 use crate::Reader;
 use crate::parts::{self, Pager, hbox, label, vbox};
-use crate::settings::{Contrast, LINE_SPACINGS, SIZES, Settings, Three, WEIGHTS};
+use crate::settings::{
+    self as looks, Contrast, LINE_SPACINGS, SIDE_MARGINS, SIZES, Settings, TOP_MARGINS, WEIGHTS,
+    WORD_SPACINGS,
+};
 
 /// Something a button does.
 type Action = Rc<dyn Fn()>;
@@ -637,15 +640,26 @@ impl Reader {
             let r = Rc::clone(self);
             Box::new(move || r.change_look(|s| f(s, by)))
         };
-        let three = |which: fn(&mut Settings) -> &mut Three, now: Three, words: [&str; 3]| {
-            let r = Rc::clone(self);
-            let at = [Three::Small, Three::Medium, Three::Large];
-            let names: Vec<String> = words.iter().map(|w| t.tr(w)).collect();
-            let sel = at.iter().position(|x| *x == now).unwrap_or(1);
-            parts::segments(&names, sel, move |i| {
-                let v = at.get(i).copied().unwrap_or_default();
-                r.change_look(move |s| *which(s) = v);
-            })
+        // A number with less and more, moving through `steps` (the owner, 2026-12-25: numbers
+        // with - and +, not Small, Medium and Large).
+        let numbered = |which: fn(&mut Settings) -> &mut u32, now: u32, steps: &'static [u32]| {
+            let at = steps.iter().position(|v| *v == now).unwrap_or(0);
+            let by = |d: i32| -> Box<dyn Fn()> {
+                let r = Rc::clone(self);
+                Box::new(move || {
+                    r.change_look(move |s| {
+                        let v = which(s);
+                        *v = looks::step(steps, *v, d);
+                    });
+                })
+            };
+            parts::stepper(
+                &m,
+                t,
+                &t.num("reader-percent", &[("percent", now as usize)]),
+                (at > 0).then(|| by(-1)),
+                (at + 1 < steps.len()).then(|| by(1)),
+            )
         };
         let switch = |which: fn(&mut Settings) -> &mut bool, now: bool| {
             let r = Rc::clone(self);
@@ -759,32 +773,24 @@ impl Reader {
                     (li > 0).then(|| change(step_lines, -1)),
                     (li + 1 < LINE_SPACINGS.len()).then(|| change(step_lines, 1)),
                 );
-                let words = ["reader-small", "reader-medium", "reader-large"];
-                let mut rows = vec![
+                vec![
                     parts::setting_row(&m, &t.tr("reader-between-lines"), &lines),
                     parts::setting_row(
                         &m,
                         &t.tr("reader-between-words"),
-                        &three(|s| &mut s.word_spacing, s.word_spacing, words),
+                        &numbered(|s| &mut s.word_spacing, s.word_spacing, &WORD_SPACINGS),
                     ),
                     parts::setting_row(
                         &m,
                         &t.tr("reader-side-margins"),
-                        &three(|s| &mut s.margins, s.margins, words),
+                        &numbered(|s| &mut s.margins, s.margins, &SIDE_MARGINS),
                     ),
                     parts::setting_row(
                         &m,
                         &t.tr("reader-top-bottom"),
-                        &three(|s| &mut s.top_bottom, s.top_bottom, words),
+                        &numbered(|s| &mut s.top_bottom, s.top_bottom, &TOP_MARGINS),
                     ),
-                ];
-                for r in &rows[1..] {
-                    if let Some(seg) = r.last_child() {
-                        seg.set_size_request(m.touch * 8, -1);
-                    }
-                }
-                rows.truncate(4);
-                rows
+                ]
             }
             Tab::Page => vec![parts::setting_row(
                 &m,
