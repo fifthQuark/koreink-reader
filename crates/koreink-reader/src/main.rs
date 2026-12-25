@@ -192,6 +192,7 @@ impl Reader {
 
     /// After the page moved or changed: the status line, the page, the menu and saving.
     fn page_changed(self: &Rc<Self>) {
+        control::page_turned();
         self.update_status();
         self.area.queue_draw();
         self.save_later();

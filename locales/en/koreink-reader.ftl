@@ -85,7 +85,8 @@ reader-more = More
 
 # Spacing tab row: space between lines.
 reader-between-lines = Between Lines
-# Spacing tab: line spacing in percent, as in "100%". { $percent } is a number.
+# Spacing tab: line spacing, word spacing and margins in percent, as in "100%". Margins are a
+# percent of the page's width (sides) or height (top). { $percent } is a number.
 reader-percent = { $percent }%
 # Spacing tab row: space between words.
 reader-between-words = Between Words
@@ -93,12 +94,6 @@ reader-between-words = Between Words
 reader-side-margins = Side Margins
 # Spacing tab row: margins at the top and bottom.
 reader-top-bottom = Top and Bottom
-# A choice of three for spacing and margins: less.
-reader-small = Small
-# A choice of three for spacing and margins: the usual.
-reader-medium = Medium
-# A choice of three for spacing and margins: more.
-reader-large = Large
 
 # Page tab row: the line under the page with the chapter and page number.
 reader-status-line = Status Line
