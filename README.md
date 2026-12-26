@@ -12,10 +12,12 @@ and Style, kept for this book or for all books. Version 1 also has:
 - Bookmarks, highlights and notes, saved as Markdown when asked.
 - Footnotes in a panel, and links with Back to Page.
 - Looking up a word by holding it, with `sdcv` in the StarDict dictionaries that Kore Ink manages.
-- Sync My Place with KOReader sync or CrossPoint Sync.
+- Sync My Place with your own KOReader Sync or CrossPoint Sync server, every so often and around sleep.
 - Book status and an end-of-book prompt.
 - Hebrew, with the menus mirrored and pages turned right to left in right-to-left books.
 - The font for books that Kore Ink offers in its Settings > Fonts.
+
+How it works, crate by crate and file by file, with where it keeps things: `docs/how-it-works.md`.
 
 ## Building
 
