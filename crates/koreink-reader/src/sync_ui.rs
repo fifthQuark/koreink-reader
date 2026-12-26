@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! More (`ReaderMore.png`) with Sync my place, the Sync my place page, and when the place is
 //! sent and fetched: fetched when the book opens, sent a while after page turns stop and when
-//! the book closes. A place from another device is offered at the bottom of the page, never
-//! jumped to unasked.
+//! the book closes. While a book is open, both are also done every so often, as set here or in
+//! Kore Ink's Settings > Accounts, and around sleep: the place is sent before the device sleeps
+//! and fetched when it wakes (`sleep.rs`). A place from another device is offered at the
+//! bottom of the page, never jumped to unasked.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -14,31 +16,13 @@ use gtk4 as gtk;
 
 use crate::Reader;
 use crate::parts::{self, hbox, label, vbox};
-use crate::sync::{Account, CROSSPOINT_SERVER, KOREADER_SERVER, Remote, SyncError};
+use crate::sync::{Account, EVERY_CHOICES, Remote, SyncError};
 
 /// The place is sent this long after the last page turn.
 const SEND_AFTER: Duration = Duration::from_secs(30);
 
 pub const MORE: &str = "more";
 pub const SYNC: &str = "sync";
-
-/// The three kinds of server on the Sync page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Server {
-    KoReader,
-    CrossPoint,
-    Own,
-}
-
-impl Server {
-    fn of(url: &str) -> Server {
-        match url.trim_end_matches('/') {
-            "" | KOREADER_SERVER => Server::KoReader,
-            CROSSPOINT_SERVER => Server::CrossPoint,
-            _ => Server::Own,
-        }
-    }
-}
 
 impl Reader {
     fn sync_words(&self) -> String {
@@ -136,10 +120,60 @@ impl Reader {
             let who = label(&account.user, &[]);
             group.append(&parts::setting_row(
                 &m,
-                &server_name(t, &account.server),
+                &server_name(&account.server),
                 &who,
             ));
             page.append(&group);
+            // When: by itself every so often, and before the device sleeps.
+            let when = vbox(0);
+            when.add_css_class("ki-group");
+            let names: Vec<String> = EVERY_CHOICES
+                .iter()
+                .map(|&m| match m {
+                    0 => t.tr("reader-sync-every-never"),
+                    60 => t.tr("reader-sync-every-hour"),
+                    m => {
+                        let mut a = FluentArgs::new();
+                        a.set("minutes", m);
+                        t.get("reader-sync-every-minutes", Some(&a))
+                    }
+                })
+                .collect();
+            let at = EVERY_CHOICES
+                .iter()
+                .position(|&m| m == account.every)
+                .unwrap_or(0);
+            let every = parts::segments(&names, at, {
+                let r = Rc::clone(self);
+                move |i| {
+                    r.sync.borrow_mut().every = EVERY_CHOICES.get(i).copied().unwrap_or(0);
+                    let _ = r.sync.borrow().save();
+                    r.schedule_sync();
+                    r.show_sync(None);
+                }
+            });
+            let every_col = vbox(m.gap / 2);
+            every_col.append(&label(&t.tr("reader-sync-every"), &[]));
+            every_col.append(&every);
+            page.append(&every_col);
+            let on_sleep = parts::segments(
+                &[t.tr("reader-on"), t.tr("reader-off")],
+                usize::from(!account.on_sleep),
+                {
+                    let r = Rc::clone(self);
+                    move |i| {
+                        r.sync.borrow_mut().on_sleep = i == 0;
+                        let _ = r.sync.borrow().save();
+                        r.show_sync(None);
+                    }
+                },
+            );
+            when.append(&parts::setting_row(
+                &m,
+                &t.tr("reader-sync-on-sleep"),
+                &on_sleep,
+            ));
+            page.append(&when);
             let buttons = hbox(m.gap * 2);
             buttons.set_homogeneous(true);
             let now = parts::button(&t.tr("reader-sync-now"), &["ki-button"]);
@@ -177,66 +211,16 @@ impl Reader {
     fn sign_in_form(self: &Rc<Self>, page: &gtk::Box, account: &Account) {
         let m = self.metrics.get();
         let t = &self.text;
-        let server = Rc::new(std::cell::Cell::new(Server::of(&account.server)));
-        let names = [
-            t.tr("reader-sync-koreader"),
-            t.tr("reader-sync-crosspoint"),
-            t.tr("reader-sync-own"),
-        ];
+        // There is no built-in server: the owner types their own (Kore Ink's D84).
         let own = gtk::Entry::new();
         own.add_css_class("ki-field");
         own.set_placeholder_text(Some("https://"));
+        own.set_input_purpose(gtk::InputPurpose::Url);
         own.set_widget_name(&t.tr("reader-sync-address"));
-        if Server::of(&account.server) == Server::Own {
-            own.set_text(&account.server);
-        }
+        own.set_text(&account.server);
         let own_row = vbox(m.gap / 2);
         own_row.append(&label(&t.tr("reader-sync-address"), &[]));
         own_row.append(&own);
-        own_row.set_visible(server.get() == Server::Own);
-        let choose = {
-            let server = Rc::clone(&server);
-            let own_row = own_row.clone();
-            move |i: usize| {
-                server.set(match i {
-                    0 => Server::KoReader,
-                    1 => Server::CrossPoint,
-                    _ => Server::Own,
-                });
-                own_row.set_visible(i == 2);
-            }
-        };
-        let at = match server.get() {
-            Server::KoReader => 0,
-            Server::CrossPoint => 1,
-            Server::Own => 2,
-        };
-        let seg = parts::segments(&names, at, choose);
-        // The chosen part shows at once, without drawing the page again. Long names wrap, so
-        // the three always fit across.
-        let mut c = seg.first_child();
-        while let Some(w) = c {
-            if let Some(b) = w.downcast_ref::<gtk::Button>() {
-                if let Some(l) = b.child().and_downcast::<gtk::Label>() {
-                    l.set_wrap(true);
-                    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-                    l.set_justify(gtk::Justification::Center);
-                    l.set_width_chars(1);
-                }
-                let seg2 = seg.clone();
-                let me = b.clone();
-                b.connect_clicked(move |_| {
-                    let mut c = seg2.first_child();
-                    while let Some(w) = c {
-                        w.remove_css_class("selected");
-                        c = w.next_sibling();
-                    }
-                    me.add_css_class("selected");
-                });
-            }
-            c = w.next_sibling();
-        }
-        page.append(&seg);
         page.append(&own_row);
         let field = |name: &str, secret: bool| {
             let col = vbox(m.gap / 2);
@@ -245,8 +229,7 @@ impl Reader {
             e.add_css_class("ki-field");
             e.set_widget_name(name);
             if secret {
-                e.set_visibility(false);
-                e.set_input_purpose(gtk::InputPurpose::Password);
+                parts::password(&e, t);
             }
             col.append(&e);
             (col, e)
@@ -262,14 +245,9 @@ impl Reader {
         let sign_in = parts::button(&t.tr("reader-sign-in"), &["ki-button", "main"]);
         for (b, making) in [(&create, true), (&sign_in, false)] {
             let r = Rc::clone(self);
-            let (server, own, user, pw) =
-                (Rc::clone(&server), own.clone(), user.clone(), pw.clone());
+            let (own, user, pw) = (own.clone(), user.clone(), pw.clone());
             b.connect_clicked(move |_| {
-                let url = match server.get() {
-                    Server::KoReader => KOREADER_SERVER.to_owned(),
-                    Server::CrossPoint => CROSSPOINT_SERVER.to_owned(),
-                    Server::Own => own.text().trim().trim_end_matches('/').to_owned(),
-                };
+                let url = own.text().trim().trim_end_matches('/').to_owned();
                 let mut a = r.sync.borrow().clone();
                 a.server = url;
                 a.user = user.text().trim().to_owned();
@@ -287,6 +265,12 @@ impl Reader {
         let t = &self.text;
         if a.server.is_empty() || a.user.is_empty() {
             self.show_sync(Some(t.tr("reader-sync-fill-in")));
+            return;
+        }
+        if !(a.server.starts_with("https://") || a.server.starts_with("http://"))
+            || a.server.contains(char::is_whitespace)
+        {
+            self.show_sync(Some(t.tr("reader-sync-bad-server")));
             return;
         }
         self.show_sync(Some(t.tr("reader-sync-checking")));
@@ -311,6 +295,7 @@ impl Reader {
                     let _ = kept.save();
                     *r.sync.borrow_mut() = kept;
                     r.fetch_place();
+                    r.schedule_sync();
                     r.show_sync(Some(r.text.tr("reader-sync-signed-in")));
                 }
                 Err(e) => {
@@ -379,18 +364,53 @@ impl Reader {
     }
 
     fn send_place(self: &Rc<Self>, _now: bool) {
+        let r = Rc::clone(self);
+        glib::spawn_future_local(async move { r.send_place_async().await });
+    }
+
+    /// Send the place off the main thread, and wait for the answer.
+    pub(crate) async fn send_place_async(self: &Rc<Self>) {
         let Some((a, doc, place, fraction)) = self.place() else {
             return;
         };
-        let r = Rc::clone(self);
-        glib::spawn_future_local(async move {
-            let ok = gtk::gio::spawn_blocking(move || a.push(&doc, &place, fraction).is_ok())
-                .await
-                .unwrap_or(false);
-            if ok {
-                r.unsent.set(false);
-            }
-        });
+        let ok = gtk::gio::spawn_blocking(move || a.push(&doc, &place, fraction).is_ok())
+            .await
+            .unwrap_or(false);
+        if ok {
+            self.unsent.set(false);
+        }
+    }
+
+    /// Sync the place by itself every so often while the book is open, as Sync my place or
+    /// Kore Ink's Settings > Accounts says: send it if it moved, then fetch it, to offer a
+    /// place from another device. Set again when the setting changes and after each round.
+    pub(crate) fn schedule_sync(self: &Rc<Self>) {
+        if let Some(id) = self.sync_timer.borrow_mut().take() {
+            id.remove();
+        }
+        // The file may have changed in Kore Ink's Settings since the book opened.
+        let fresh = Account::load();
+        if fresh.signed_in() {
+            *self.sync.borrow_mut() = fresh;
+        }
+        let a = self.sync.borrow().clone();
+        if !(a.on && a.signed_in()) || a.every == 0 {
+            return;
+        }
+        let me = Rc::downgrade(self);
+        let id = glib::timeout_add_local_once(
+            Duration::from_secs(u64::from(a.every) * 60),
+            move || {
+                let Some(r) = me.upgrade() else { return };
+                r.sync_timer.borrow_mut().take();
+                if r.unsent.get() {
+                    r.send_place(false);
+                }
+                r.fetch_place();
+                r.schedule_sync();
+            },
+        );
+        *self.sync_timer.borrow_mut() = Some(id);
     }
 
     /// Fetch the last place saved for this book, and offer it when another device saved it
@@ -463,12 +483,11 @@ impl Reader {
     }
 }
 
-fn server_name(t: &crate::text::Text, url: &str) -> String {
-    match Server::of(url) {
-        Server::KoReader => t.tr("reader-sync-koreader"),
-        Server::CrossPoint => t.tr("reader-sync-crosspoint"),
-        Server::Own => url.trim_start_matches("https://").to_owned(),
-    }
+/// The server's address without `https://`.
+fn server_name(url: &str) -> String {
+    url.trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .to_owned()
 }
 
 /// A row with a name, a value and an arrow, that opens a page.

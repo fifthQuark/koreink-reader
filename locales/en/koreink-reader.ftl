@@ -168,11 +168,7 @@ reader-while-reading = While Reading
 # More page row, and the title of its page: sending and fetching the reading place.
 reader-sync = Sync My Place
 # Sync My Place: what it does.
-reader-sync-about = Keeps your place in each book on a sync server, so you can go on reading on another device. The same account works in KOReader.
-# Sync My Place: the server choices.
-reader-sync-koreader = KOReader Sync
-reader-sync-crosspoint = CrossPoint Sync
-reader-sync-own = My Own Server
+reader-sync-about = Keeps your place in each book on your own sync server, one that speaks KOReader Sync or CrossPoint Sync, so you can go on reading on another device. The same account works in KOReader.
 # Sync My Place: the field for the own server's address.
 reader-sync-address = Server Address
 # Sync My Place: the fields of the account.
@@ -188,13 +184,28 @@ reader-sync-checking = Checking with the server…
 # Sync My Place: after signing in.
 reader-sync-signed-in = Signed in. Your place is sent as you read and fetched when a book opens.
 # Sync My Place: when a field is empty.
-reader-sync-fill-in = Fill in the user name and password, and the server address for your own server.
+reader-sync-fill-in = Fill in the server address, user name and password.
 # Sync My Place: errors.
 reader-sync-offline = The server could not be reached. Check Wi-Fi and the server address.
 reader-sync-wrong = The user name or password is wrong.
 reader-sync-taken = That user name is taken. Choose another, or sign in.
 # Sync My Place: any other answer. { $code } is the server's answer, a number such as 500.
 reader-sync-server-error = The server answered with an error ({ $code }).
+# The server address does not start with https:// or http://.
+reader-sync-bad-server = Enter a server address starting with https:// or http://.
+# Words above the choice of how often the place is synced by itself while a book is open.
+reader-sync-every = Sync by itself
+# Choice: never by itself.
+reader-sync-every-never = Never
+# Choice: every so many minutes. { $minutes } is 15 or 30.
+reader-sync-every-minutes = Every { $minutes } min
+# Choice: every hour.
+reader-sync-every-hour = Every Hour
+# Setting row: send the place before the device sleeps.
+reader-sync-on-sleep = Sync Before Sleep
+# Tooltip and screen reader name of the eye in a password field.
+reader-password-show = Show Password
+reader-password-hide = Hide Password
 # At the bottom of the page when a book opens. { $device } is the other device's name; { $page } a page number.
 reader-sync-offer = You were on page { $page } on { $device }.
 # Buttons of that question.

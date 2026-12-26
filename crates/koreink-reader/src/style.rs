@@ -251,6 +251,7 @@ window.koreink button, window.koreink entry {{ color: {fg}; font-weight: 400; }}
 .ki-group > .ki-row + .ki-row {{ border-top: 1px solid {fg}; }}
 .ki-row.selected {{ font-weight: 700; }}
 .ki-field {{ border: 2px solid {fg}; border-radius: {r}px; min-height: {touch}px; padding: 0 {gap}px; background-color: {bg}; color: {fg}; }}
+.ki-field > image {{ min-width: {touch}px; min-height: {touch}px; color: {fg}; opacity: 1; }}
 .ki-footer {{ min-height: {touch}px; border-top: 2px solid {fg}; }}
 .ki-footer button {{ background: none; border: none; color: {fg}; }}
 .ki-footer button.next {{ font-weight: 700; }}
