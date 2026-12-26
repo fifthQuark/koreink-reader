@@ -697,7 +697,7 @@ impl Reader {
                 let size = parts::stepper(
                     &m,
                     t,
-                    &t.num("reader-size-pt", &[("size", s.size as usize)]),
+                    &t.num("reader-size-value", &[("size", s.size as usize)]),
                     (s.size > *SIZES.start())
                         .then(|| change(|s, d| s.size = s.size.saturating_add_signed(d), -1)),
                     (s.size < *SIZES.end())
