@@ -21,3 +21,7 @@ done
 for f in COPYING LICENSE-MIT LICENSE-APACHE README.md; do
     install -D -m 644 "$root/$f" "$dest$prefix/share/doc/koreink-reader/$f"
 done
+# LunaSVG, built in: its license, plutovg's FreeType parts, and KOReader's patches' license.
+install -D -m 644 "$root/engine/lunasvg/LICENSE" "$dest$prefix/share/doc/koreink-reader/LICENSE.lunasvg"
+install -D -m 644 "$root/engine/lunasvg/3rdparty/plutovg/FTL.TXT" "$dest$prefix/share/doc/koreink-reader/FTL.TXT"
+install -D -m 644 "$root/engine/lunasvg-koreader/COPYING" "$dest$prefix/share/doc/koreink-reader/COPYING.AGPL"

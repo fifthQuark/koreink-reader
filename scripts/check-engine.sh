@@ -25,3 +25,4 @@ check() {
 }
 check crengine
 check libunibreak
+check lunasvg

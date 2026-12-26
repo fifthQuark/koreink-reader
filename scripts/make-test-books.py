@@ -5,7 +5,9 @@
     python3 scripts/make-test-books.py
 """
 import pathlib
+import struct
 import zipfile
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "tests" / "books"
 
@@ -160,6 +162,75 @@ def hebrew() -> None:
                        compress_type=zipfile.ZIP_DEFLATED)
 
 
+def png(width: int, height: int, gray: int) -> bytes:
+    """A gray PNG of one shade."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+    rows = b"".join(b"\0" + bytes([gray]) * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def covers() -> None:
+    """A cover page as Calibre and Sigil write it, a picture wrapped in an <svg>, then one as a
+    plain <img>. Both pictures are black, so a drawn page is mostly dark."""
+    svg_page = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>Cover</title>
+<style type="text/css">body { margin: 0; padding: 0; text-align: center; }</style></head>
+<body><div>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1"
+ width="100%" height="100%" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet">
+<image width="300" height="400" xlink:href="cover.png"/>
+</svg>
+</div></body></html>
+"""
+    img_page = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>Picture</title></head>
+<body><div><img src="cover.png" alt="" style="width: 100%"/></div></body></html>
+"""
+    opf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>Covers</dc:title><dc:creator>Test Author</dc:creator>
+<dc:language>en</dc:language><dc:identifier id="id">koreink-reader-test-covers</dc:identifier>
+<meta name="cover" content="cover-image"/>
+</metadata>
+<manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="cover-image" href="cover.png" media-type="image/png"/>
+<item id="titlepage" href="titlepage.xhtml" media-type="application/xhtml+xml"/>
+<item id="picture" href="picture.xhtml" media-type="application/xhtml+xml"/>
+<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
+</manifest>
+<spine toc="ncx"><itemref idref="titlepage"/><itemref idref="picture"/><itemref idref="c1"/></spine>
+</package>
+"""
+    ncx = """<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head><meta name="dtb:uid" content="koreink-reader-test-covers"/></head>
+<docTitle><text>Covers</text></docTitle>
+<navMap><navPoint id="n1" playOrder="1"><navLabel><text>Chapter 1</text></navLabel>
+<content src="c1.xhtml"/></navPoint></navMap>
+</ncx>
+"""
+    container = """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>
+"""
+    out = ROOT / "covers.epub"
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype", (2026, 1, 1, 0, 0, 0)), "application/epub+zip",
+                   compress_type=zipfile.ZIP_STORED)
+        files = {"META-INF/container.xml": container, "OEBPS/content.opf": opf,
+                 "OEBPS/toc.ncx": ncx, "OEBPS/titlepage.xhtml": svg_page,
+                 "OEBPS/picture.xhtml": img_page, "OEBPS/c1.xhtml": chapter(1),
+                 "OEBPS/cover.png": png(300, 400, 0)}
+        for name, data in files.items():
+            z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), data,
+                       compress_type=zipfile.ZIP_DEFLATED)
+
+
 def stardict(folder: str, name: str, kind: str, entries: dict) -> None:
     """A tiny StarDict dictionary in tests/dict/<folder>: .ifo, .idx and .dict, written here."""
     out = ROOT.parent / "dict" / folder
@@ -201,4 +272,5 @@ if __name__ == "__main__":
     plain()
     links()
     hebrew()
+    covers()
     dictionaries()

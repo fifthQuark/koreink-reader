@@ -8,3 +8,7 @@ crengine = b32a88ffbbf505cf2ea5208c1a49002d70d3609f
 # libunibreak is built into the reader at the version KOReader builds (libunibreak_7_0), because
 # Alpine 3.24 has 6.1 and Debian forky 8.0, and line breaking must match KOReader (docs/07).
 libunibreak = 3ce4bfa3129ff3738046a44a6db533d2ce25af2b
+# LunaSVG at the version that KOReader release builds (koreader-base's thirdparty/lunasvg:
+# v2.3.9), with that folder's two patches and its xtended sources kept unchanged in
+# engine/lunasvg-koreader; build.rs applies the patches to a copy in the build folder.
+lunasvg = 610b8bf5148a27489b4e3344b4f5617b81be38c7

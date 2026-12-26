@@ -19,8 +19,9 @@ and Style, kept for this book or for all books. Version 1 also has:
 
 ## Building
 
-The engine and libunibreak are git submodules at the commits of the KOReader release named in `engine/RELEASE`, and are
-never modified:
+The engine, libunibreak and LunaSVG are git submodules at the commits of the KOReader release named in `engine/RELEASE`,
+and are never modified. KOReader's own LunaSVG patches are in `engine/lunasvg-koreader`, and the build applies them to a
+copy:
 
     git submodule update --init
     scripts/ci.sh alpine          # engine check, format, clippy and tests in Alpine 3.24
@@ -51,8 +52,9 @@ The files written for this repository are licensed under either of
 
 at your option.
 
-The engine is under the GNU GPL, so the finished `koreink-reader` program is distributed under the GNU General Public
-License, version 3 or later (`COPYING`). Nothing from this repository is copied into Kore Ink, which starts the reader
+The engine is under the GNU GPL (`COPYING`), and KOReader's LunaSVG patches, which draw SVG pictures as KOReader does,
+are under the GNU Affero GPL, version 3 (`engine/lunasvg-koreader/COPYING`), so the finished `koreink-reader` program
+is distributed under the GNU Affero General Public License, version 3. Nothing from this repository is copied into Kore Ink, which starts the reader
 as a separate program.
 
 The license does not cover the name. "Kore Ink" stays with the project; forks should use another name.

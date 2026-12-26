@@ -5,11 +5,11 @@
 # with a vendored CARGO_HOME, so nothing is fetched during the build.
 pkgname=koreink-reader
 pkgver=0.1.0
-pkgrel=0
+pkgrel=1
 pkgdesc="Book reader for Kore Ink"
 url="https://github.com/fifthQuark/koreink-reader"
 arch="all"
-license="GPL-3.0-or-later"
+license="AGPL-3.0-only"
 makedepends="
 	cargo
 	rust

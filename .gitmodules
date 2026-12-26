@@ -4,3 +4,6 @@
 [submodule "engine/libunibreak"]
 	path = engine/libunibreak
 	url = https://github.com/adah1972/libunibreak
+[submodule "engine/lunasvg"]
+	path = engine/lunasvg
+	url = https://github.com/sammycage/lunasvg
