@@ -12,15 +12,18 @@ and Style, kept for this book or for all books. Version 1 also has:
 - Bookmarks, highlights and notes, saved as Markdown when asked.
 - Footnotes in a panel, and links with Back to Page.
 - Looking up a word by holding it, with `sdcv` in the StarDict dictionaries that Kore Ink manages.
-- Sync My Place with KOReader sync or CrossPoint Sync.
+- Sync My Place with your own KOReader Sync or CrossPoint Sync server, every so often and around sleep.
 - Book status and an end-of-book prompt.
 - Hebrew, with the menus mirrored and pages turned right to left in right-to-left books.
 - The font for books that Kore Ink offers in its Settings > Fonts.
 
+How it works, crate by crate and file by file, with where it keeps things: `docs/how-it-works.md`.
+
 ## Building
 
-The engine and libunibreak are git submodules at the commits of the KOReader release named in `engine/RELEASE`, and are
-never modified:
+The engine, libunibreak and LunaSVG are git submodules at the commits of the KOReader release named in `engine/RELEASE`,
+and are never modified. KOReader's own LunaSVG patches are in `engine/lunasvg-koreader`, and the build applies them to a
+copy:
 
     git submodule update --init
     scripts/ci.sh alpine          # engine check, format, clippy and tests in Alpine 3.24
@@ -51,8 +54,9 @@ The files written for this repository are licensed under either of
 
 at your option.
 
-The engine is under the GNU GPL, so the finished `koreink-reader` program is distributed under the GNU General Public
-License, version 3 or later (`COPYING`). Nothing from this repository is copied into Kore Ink, which starts the reader
+The engine is under the GNU GPL (`COPYING`), and KOReader's LunaSVG patches, which draw SVG pictures as KOReader does,
+are under the GNU Affero GPL, version 3 (`engine/lunasvg-koreader/COPYING`), so the finished `koreink-reader` program
+is distributed under the GNU Affero General Public License, version 3. Nothing from this repository is copied into Kore Ink, which starts the reader
 as a separate program.
 
 The license does not cover the name. "Kore Ink" stays with the project; forks should use another name.

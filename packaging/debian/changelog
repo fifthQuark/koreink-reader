@@ -1,3 +1,17 @@
+koreink-reader (0.1.0+r2) unstable; urgency=medium
+
+  * Sync My Place shows no address before one is typed, and drops a
+    server older versions filled in when nobody signed in to it.
+
+ -- Kore Ink <koreink@invalid>  Sat, 26 Dec 2026 14:00:00 +0000
+
+koreink-reader (0.1.0+r1) unstable; urgency=medium
+
+  * SVG pictures, such as covers wrapped in an <svg>, are drawn with LunaSVG and
+    KOReader's patches.
+
+ -- Kore Ink <koreink@invalid>  Sat, 26 Dec 2026 13:00:00 +0200
+
 koreink-reader (0.1.0) unstable; urgency=medium
 
   * First package.

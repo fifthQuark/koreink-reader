@@ -226,6 +226,20 @@ fn one_engine_opens_pages_draws_and_keeps_positions() {
     );
     assert_eq!(view.link_at(5, 5), None, "no link in the margin");
 
+    // Cover pages: a picture wrapped in an <svg>, as Calibre and Sigil write covers, is drawn
+    // (by LunaSVG) as well as a plain <img>. Both pictures are black.
+    view.open(&book().with_file_name("covers.epub")).unwrap();
+    let mut pixels = vec![0u32; 600 * 800];
+    for page in [0, 1] {
+        view.go_to_page(page).unwrap();
+        view.draw(&mut pixels).unwrap();
+        let dark = pixels.iter().filter(|p| (*p & 0xff) < 0x40).count();
+        assert!(
+            dark > pixels.len() / 3,
+            "page {page}: only {dark} dark pixels, so the cover was not drawn"
+        );
+    }
+
     // A file that is not a book fails cleanly.
     assert!(view.open(Path::new("/nonexistent/book.epub")).is_err());
 }

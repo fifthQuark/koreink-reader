@@ -17,6 +17,7 @@ mod marks_ui;
 mod menu;
 mod parts;
 mod settings;
+mod sleep;
 mod status_ui;
 mod style;
 mod sync;
@@ -128,6 +129,10 @@ struct Reader {
     unsent: Cell<bool>,
     /// The book just opened: fetch its place from the sync server.
     fetch_due: Cell<bool>,
+    /// The next time the place is synced by itself (`sync_ui.rs`).
+    sync_timer: RefCell<Option<glib::SourceId>>,
+    /// Saving and sending the place before the device sleeps (`sleep.rs`).
+    sleep_watch: RefCell<Option<Rc<sleep::SleepWatch>>>,
     /// Selecting text, highlights and bookmarks.
     marking: marks_ui::Marking,
     /// Back after following a link.
@@ -368,7 +373,14 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
             r.draw(cr, w, h);
             if r.fetch_due.take() {
                 let r = Rc::clone(&r);
-                glib::idle_add_local_once(move || r.fetch_place());
+                glib::idle_add_local_once(move || {
+                    r.fetch_place();
+                    r.schedule_sync();
+                    if r.sleep_watch.borrow().is_none() {
+                        let w = sleep::SleepWatch::new(&r);
+                        *r.sleep_watch.borrow_mut() = w;
+                    }
+                });
             }
         });
     }
@@ -584,6 +596,8 @@ fn main() -> glib::ExitCode {
         document: RefCell::new(None),
         unsent: Cell::new(false),
         fetch_due: Cell::new(false),
+        sync_timer: RefCell::new(None),
+        sleep_watch: RefCell::new(None),
         marking: marks_ui::Marking::new(),
         linking: links_ui::Linking::new(),
         looking: dict_ui::Looking::new(),

@@ -5,7 +5,11 @@
 //! engine as KOReader's, so a place saved in KOReader opens here and back.
 //!
 //! The account is kept in `~/.config/koreink/reader-sync.conf`: the server, the user name and
-//! the key, which is the MD5 of the password as the protocol wants it; never the password.
+//! the key, which is the MD5 of the password as the protocol wants it; never the password. Kore
+//! Ink's Settings > Accounts keeps the same file, with lines of its own that are kept as they
+//! are. There is no built-in server: the owner types their own server's address (Kore Ink's
+//! D84). How often to sync and whether to sync before sleep are in the file too, and set in
+//! either place.
 //! No GTK here, so it can be tested alone; the calls block and run off the main thread.
 
 use std::io::{Read, Seek, SeekFrom};
@@ -14,18 +18,19 @@ use std::time::Duration;
 
 use gtk4::glib;
 
-/// KOReader's own sync server.
-pub const KOREADER_SERVER: &str = "https://sync.koreader.rocks";
-/// CrossPoint Sync, which also keeps highlights and statistics, and can forget a book.
-pub const CROSSPOINT_SERVER: &str = "https://sync.crosspointreader.com";
+/// How often the place can be synced by itself while a book is open, in minutes; 0 is never.
+pub const EVERY_CHOICES: [u32; 4] = [0, 15, 30, 60];
+
+/// How often unless changed, in minutes, as in Kore Ink.
+pub const EVERY_DEFAULT: u32 = 30;
 
 /// How long a call may take.
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A sync account.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
-    /// The server, such as `https://sync.koreader.rocks`, with no slash at the end.
+    /// The server, such as `https://sync.example.org`, with no slash at the end.
     pub server: String,
     /// The user name.
     pub user: String,
@@ -37,6 +42,28 @@ pub struct Account {
     pub on: bool,
     /// The server also speaks CrossPoint Sync's API, so it can forget a book.
     pub extended: bool,
+    /// Sync the place by itself this often, in minutes, while a book is open; 0 is never.
+    pub every: u32,
+    /// Send the place before the device sleeps.
+    pub on_sleep: bool,
+    /// Lines this reader does not use, such as Kore Ink's own, kept as they are.
+    extra: Vec<(String, String)>,
+}
+
+impl Default for Account {
+    fn default() -> Account {
+        Account {
+            server: String::new(),
+            user: String::new(),
+            key: String::new(),
+            device_id: String::new(),
+            on: false,
+            extended: false,
+            every: EVERY_DEFAULT,
+            on_sleep: true,
+            extra: Vec::new(),
+        }
+    }
 }
 
 /// A place another device saved.
@@ -73,6 +100,12 @@ fn config_file() -> Option<PathBuf> {
     Some(base.join("koreink").join("reader-sync.conf"))
 }
 
+/// Servers that older versions filled in by themselves.
+const OLD_BUILT_IN: [&str; 2] = [
+    "https://sync.koreader.rocks",
+    "https://sync.crosspointreader.com",
+];
+
 impl Account {
     /// The saved account, or an empty one with a new device id.
     pub fn load() -> Account {
@@ -95,14 +128,28 @@ impl Account {
             };
             let v = v.trim().to_owned();
             match k.trim() {
-                "server" => a.server = v,
+                "server" => a.server = v.trim_end_matches('/').to_owned(),
                 "user" => a.user = v,
                 "key" => a.key = v,
                 "device_id" => a.device_id = v,
                 "on" => a.on = v == "true",
                 "extended" => a.extended = v == "true",
+                "sync_every" => {
+                    a.every = v
+                        .parse()
+                        .ok()
+                        .filter(|m| EVERY_CHOICES.contains(m))
+                        .unwrap_or(EVERY_DEFAULT);
+                }
+                "sync_on_sleep" => a.on_sleep = v != "false",
+                k if !k.is_empty() && !k.starts_with('#') => a.extra.push((k.to_owned(), v)),
                 _ => {}
             }
+        }
+        // Older versions filled in another project's server before anyone signed in. With no
+        // sign-in behind it, that address is not the owner's choice, so it is not shown.
+        if a.key.is_empty() && OLD_BUILT_IN.contains(&a.server.as_str()) {
+            a.server.clear();
         }
         a
     }
@@ -113,10 +160,7 @@ impl Account {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d)?;
         }
-        let text = format!(
-            "server = {}\nuser = {}\nkey = {}\ndevice_id = {}\non = {}\nextended = {}\n",
-            self.server, self.user, self.key, self.device_id, self.on, self.extended
-        );
+        let text = self.format();
         let tmp = p.with_extension("conf.new");
         std::fs::write(&tmp, text)?;
         #[cfg(unix)]
@@ -125,6 +169,25 @@ impl Account {
             std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
         }
         std::fs::rename(tmp, p)
+    }
+
+    /// The file's text.
+    fn format(&self) -> String {
+        let mut text = format!(
+            "server = {}\nuser = {}\nkey = {}\ndevice_id = {}\non = {}\nextended = {}\nsync_every = {}\nsync_on_sleep = {}\n",
+            self.server,
+            self.user,
+            self.key,
+            self.device_id,
+            self.on,
+            self.extended,
+            self.every,
+            self.on_sleep
+        );
+        for (k, v) in &self.extra {
+            text.push_str(&format!("{k} = {v}\n"));
+        }
+        text
     }
 
     /// Signed in: a server, a user and a key.
@@ -338,6 +401,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_old_built_in_server_with_no_sign_in_is_dropped() {
+        let a = Account::parse("server = https://sync.crosspointreader.com/\n");
+        assert_eq!(a.server, "");
+        let a = Account::parse("server = https://sync.koreader.rocks\nuser = a\nkey = k\n");
+        assert_eq!(a.server, "https://sync.koreader.rocks");
+        let a = Account::parse("server = https://sync.example.org\n");
+        assert_eq!(a.server, "https://sync.example.org");
+    }
+
+    #[test]
     fn keys_and_ids_match_koreader() {
         assert_eq!(
             Account::key_for("secret"),
@@ -371,19 +444,35 @@ mod tests {
     #[test]
     fn the_account_file_reads_back() {
         let a = Account {
-            server: KOREADER_SERVER.into(),
+            server: "https://sync.example.org".into(),
             user: "lane".into(),
             key: "abc".into(),
             device_id: "d1".into(),
             on: true,
             extended: true,
+            every: 15,
+            on_sleep: false,
+            extra: Vec::new(),
         };
-        let text = format!(
-            "server = {}\nuser = {}\nkey = {}\ndevice_id = {}\non = {}\nextended = {}\n",
-            a.server, a.user, a.key, a.device_id, a.on, a.extended
-        );
-        assert_eq!(Account::parse(&text), a);
+        assert_eq!(Account::parse(&a.format()), a);
         assert!(a.signed_in());
         assert!(a.can_forget());
+        // A file from before: how often and before sleep are as in Kore Ink unless set.
+        let old = Account::parse("server = https://sync.example.org/\nuser = lane\n");
+        assert_eq!(old.server, "https://sync.example.org");
+        assert_eq!((old.every, old.on_sleep), (EVERY_DEFAULT, true));
+        assert_eq!(Account::parse("sync_every = 5\n").every, EVERY_DEFAULT);
+    }
+
+    #[test]
+    fn kore_inks_own_lines_are_kept() {
+        // Kore Ink's Settings > Accounts writes lines this reader does not use; saving here
+        // must not lose them.
+        let text = "server = https://sync.example.org\nuser = lane\nkey = abc\nsync_highlights = false\nlast_sync = 1752345678\n";
+        let a = Account::parse(text);
+        let saved = a.format();
+        assert!(saved.contains("sync_highlights = false\n"), "{saved}");
+        assert!(saved.contains("last_sync = 1752345678\n"), "{saved}");
+        assert_eq!(Account::parse(&saved), a);
     }
 }

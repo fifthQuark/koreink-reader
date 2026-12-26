@@ -70,6 +70,30 @@ pub fn icon_button(name: &str, px: i32, said: &str, flat: bool) -> gtk::Button {
     b
 }
 
+/// Hide what is typed in `e`, a password, with an eye at its end that shows and hides it.
+pub fn password(e: &gtk::Entry, t: &Text) {
+    let (show, hide) = (t.tr("reader-password-show"), t.tr("reader-password-hide"));
+    e.set_visibility(false);
+    e.set_input_purpose(gtk::InputPurpose::Password);
+    let mark = move |e: &gtk::Entry| {
+        let (icon, words) = if gtk::prelude::EntryExt::is_visible(e) {
+            ("ki-eye-slash-symbolic", &hide) // text-check: not for people (an icon name)
+        } else {
+            ("ki-eye-symbolic", &show) // text-check: not for people (an icon name)
+        };
+        e.set_secondary_icon_name(Some(icon));
+        e.set_secondary_icon_tooltip_text(Some(words));
+    };
+    mark(e);
+    e.set_secondary_icon_activatable(true);
+    e.connect_icon_press(move |e, at| {
+        if at == gtk::EntryIconPosition::Secondary {
+            e.set_visibility(!gtk::prelude::EntryExt::is_visible(e));
+            mark(e);
+        }
+    });
+}
+
 /// A button with words, named after them.
 pub fn button(text: &str, classes: &[&str]) -> gtk::Button {
     let b = gtk::Button::with_label(text);

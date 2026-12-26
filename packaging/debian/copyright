@@ -19,6 +19,23 @@ Files: engine/libunibreak/*
 Copyright: libunibreak contributors
 License: Zlib
 
-Comment: The program is built with the engine, so the koreink-reader program as a
- whole is distributed under the GNU General Public License, version 3 or later,
- in /usr/share/doc/koreink-reader/COPYING.
+Files: engine/lunasvg/*
+Copyright: 2020 Nwutobo Samuel Ugochukwu
+License: MIT
+ As in engine/lunasvg/LICENSE.
+
+Files: engine/lunasvg/3rdparty/plutovg/plutovg-ft-*
+Copyright: 2000-2014 David Turner, Robert Wilhelm, and Werner Lemberg
+License: FTL
+ Parts of FreeType, under the FreeType project license (engine/lunasvg/3rdparty/plutovg/FTL.TXT).
+
+Files: engine/lunasvg-koreader/*
+Copyright: KOReader contributors
+License: AGPL-3
+ KOReader's LunaSVG patches and extra sources, from koreader-base, under the GNU Affero
+ General Public License, version 3, in /usr/share/doc/koreink-reader/COPYING.AGPL.
+
+Comment: The program is built with the engine and KOReader's LunaSVG patches, so the
+ koreink-reader program as a whole is distributed under the GNU Affero General Public
+ License, version 3, in /usr/share/doc/koreink-reader/COPYING.AGPL. The engine's own
+ license, the GNU General Public License, is in /usr/share/doc/koreink-reader/COPYING.

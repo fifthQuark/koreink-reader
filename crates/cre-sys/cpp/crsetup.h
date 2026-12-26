@@ -25,15 +25,15 @@
 
 #define CR_EMULATE_GETTEXT 1
 
-// Pictures. SVG needs LunaSVG with KOReader's own patch, built as that release builds it
-// (docs/07); until then SVG pictures are not drawn.
+// Pictures. SVG is drawn by LunaSVG with KOReader's own patches, built as that release builds it
+// (build.rs, docs/07), which also draws covers that books wrap in an <svg>.
 #define ARBITRARY_IMAGE_SCALE_ENABLED 1
 #define MAX_IMAGE_SCALE_MUL 2
 #define USE_GIF 1
 #define USE_LIBJPEG 1
 #define USE_LIBPNG 1
 #define USE_LIBWEBP 1
-#define USE_LUNASVG 0
+#define USE_LUNASVG 1
 #define USE_NANOSVG 0
 
 // MathML as in KOReader. Regular expressions in search need SRELL, which neither distribution
