@@ -100,6 +100,12 @@ fn config_file() -> Option<PathBuf> {
     Some(base.join("koreink").join("reader-sync.conf"))
 }
 
+/// Servers that older versions filled in by themselves.
+const OLD_BUILT_IN: [&str; 2] = [
+    "https://sync.koreader.rocks",
+    "https://sync.crosspointreader.com",
+];
+
 impl Account {
     /// The saved account, or an empty one with a new device id.
     pub fn load() -> Account {
@@ -139,6 +145,11 @@ impl Account {
                 k if !k.is_empty() && !k.starts_with('#') => a.extra.push((k.to_owned(), v)),
                 _ => {}
             }
+        }
+        // Older versions filled in another project's server before anyone signed in. With no
+        // sign-in behind it, that address is not the owner's choice, so it is not shown.
+        if a.key.is_empty() && OLD_BUILT_IN.contains(&a.server.as_str()) {
+            a.server.clear();
         }
         a
     }
@@ -388,6 +399,16 @@ pub fn document_id(path: &Path) -> Option<String> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn an_old_built_in_server_with_no_sign_in_is_dropped() {
+        let a = Account::parse("server = https://sync.crosspointreader.com/\n");
+        assert_eq!(a.server, "");
+        let a = Account::parse("server = https://sync.koreader.rocks\nuser = a\nkey = k\n");
+        assert_eq!(a.server, "https://sync.koreader.rocks");
+        let a = Account::parse("server = https://sync.example.org\n");
+        assert_eq!(a.server, "https://sync.example.org");
+    }
 
     #[test]
     fn keys_and_ids_match_koreader() {
