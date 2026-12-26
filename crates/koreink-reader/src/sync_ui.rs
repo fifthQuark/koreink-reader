@@ -118,11 +118,7 @@ impl Reader {
             );
             group.append(&parts::setting_row(&m, &t.tr("reader-sync"), &on));
             let who = label(&account.user, &[]);
-            group.append(&parts::setting_row(
-                &m,
-                &server_name(&account.server),
-                &who,
-            ));
+            group.append(&parts::setting_row(&m, &server_name(&account.server), &who));
             page.append(&group);
             // When: by itself every so often, and before the device sleeps.
             let when = vbox(0);
@@ -398,9 +394,8 @@ impl Reader {
             return;
         }
         let me = Rc::downgrade(self);
-        let id = glib::timeout_add_local_once(
-            Duration::from_secs(u64::from(a.every) * 60),
-            move || {
+        let id =
+            glib::timeout_add_local_once(Duration::from_secs(u64::from(a.every) * 60), move || {
                 let Some(r) = me.upgrade() else { return };
                 r.sync_timer.borrow_mut().take();
                 if r.unsent.get() {
@@ -408,8 +403,7 @@ impl Reader {
                 }
                 r.fetch_place();
                 r.schedule_sync();
-            },
-        );
+            });
         *self.sync_timer.borrow_mut() = Some(id);
     }
 

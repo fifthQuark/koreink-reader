@@ -312,10 +312,16 @@ fn apply(dir: &Path, patch: &Path) -> Result<(), String> {
                 .flatten()
                 .find(|&s| {
                     s + from.len() <= file.len()
-                        && file[s..s + from.len()].iter().zip(&from).all(|(a, b)| a == b)
+                        && file[s..s + from.len()]
+                            .iter()
+                            .zip(&from)
+                            .all(|(a, b)| a == b)
                 })
                 .ok_or_else(|| format!("{name}: a hunk at line {at} does not match"))?;
-            file.splice(found..found + from.len(), to.iter().map(|s| (*s).to_owned()));
+            file.splice(
+                found..found + from.len(),
+                to.iter().map(|s| (*s).to_owned()),
+            );
             shift += to.len() as isize - from.len() as isize;
         }
         std::fs::write(&path, file.join("\n")).map_err(|e| format!("{name}: {e}"))?;
