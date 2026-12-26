@@ -210,7 +210,6 @@ impl Reader {
         // There is no built-in server: the owner types their own (Kore Ink's D84).
         let own = gtk::Entry::new();
         own.add_css_class("ki-field");
-        own.set_placeholder_text(Some("https://"));
         own.set_input_purpose(gtk::InputPurpose::Url);
         own.set_widget_name(&t.tr("reader-sync-address"));
         own.set_text(&account.server);
