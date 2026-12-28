@@ -78,6 +78,14 @@ impl Reader {
         row.connect_clicked(move |_| r.show_sync(None));
         group.append(&row);
         page.append(&group);
+        // The program itself: its version and license notice (about_ui.rs).
+        let group = vbox(0);
+        group.add_css_class("ki-group");
+        let row = row_button(&m, &self.text.tr("reader-about"), &self.version_words());
+        let r = Rc::clone(self);
+        row.connect_clicked(move |_| r.show_about());
+        group.append(&row);
+        page.append(&group);
         self.close_menu();
         self.show_page(MORE, &page);
     }

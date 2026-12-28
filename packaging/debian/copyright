@@ -10,10 +10,14 @@ License: MIT or Apache-2.0
  /usr/share/doc/koreink-reader/LICENSE-MIT and /usr/share/doc/koreink-reader/LICENSE-APACHE.
 
 Files: engine/crengine/*
-Copyright: Vadim Lopatin, CoolReader and KOReader contributors
-License: GPL
- The engine is distributed under the terms of the GNU General Public License,
- as its own files state.
+Copyright: 1998-2009 Vadim Lopatin, CoolReader and KOReader contributors
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation; either version 2 of the License, or (at your option) any later
+ version. The text of version 3 is in /usr/share/doc/koreink-reader/COPYING.
+Comment: The engine's README.TXT names GPL version 2; the source files that give a
+ version say version 2 or later, and the rest name the GPL without a version.
 
 Files: engine/libunibreak/*
 Copyright: libunibreak contributors
@@ -34,6 +38,13 @@ Copyright: KOReader contributors
 License: AGPL-3
  KOReader's LunaSVG patches and extra sources, from koreader-base, under the GNU Affero
  General Public License, version 3, in /usr/share/doc/koreink-reader/COPYING.AGPL.
+
+Files: Cargo.lock
+Copyright: The authors of each Rust crate
+License: various
+ The Rust crates built into koreink-reader are under the MIT, Apache 2.0 and Unicode 3.0
+ licenses. Each crate's license text, and the crates it covers, are in
+ /usr/share/doc/koreink-reader/rust-crates.txt.
 
 Comment: The program is built with the engine and KOReader's LunaSVG patches, so the
  koreink-reader program as a whole is distributed under the GNU Affero General Public

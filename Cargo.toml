@@ -7,7 +7,8 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.96"
-# Our own files. The finished program, with the engine, is GPL-3.0-or-later (README, COPYING).
+# Our own files. The finished program, with the engine and KOReader's LunaSVG patches, is
+# AGPL-3.0 (README, LICENSE).
 license = "MIT OR Apache-2.0"
 publish = false
 

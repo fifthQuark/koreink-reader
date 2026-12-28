@@ -54,9 +54,12 @@ The files written for this repository are licensed under either of
 
 at your option.
 
-The engine is under the GNU GPL (`COPYING`), and KOReader's LunaSVG patches, which draw SVG pictures as KOReader does,
-are under the GNU Affero GPL, version 3 (`engine/lunasvg-koreader/COPYING`), so the finished `koreink-reader` program
-is distributed under the GNU Affero General Public License, version 3. Nothing from this repository is copied into Kore Ink, which starts the reader
+The engine is under the GNU GPL, version 2 or later (`COPYING` has version 3), and KOReader's LunaSVG patches, which
+draw SVG pictures as KOReader does, are under the GNU Affero GPL, version 3, so the finished `koreink-reader` program
+is distributed under the GNU Affero General Public License, version 3 (`LICENSE`). The program says so under
+More > Kore Ink Reader. The Rust crates built into it keep their own licenses, whose texts are in
+`data/licenses/rust-crates.txt` (made by `scripts/licenses.sh`, checked by `scripts/check-licenses.py`); the packages
+install it as `/usr/share/doc/koreink-reader/rust-crates.txt`. Nothing from this repository is copied into Kore Ink, which starts the reader
 as a separate program.
 
 The license does not cover the name. "Kore Ink" stays with the project; forks should use another name.
