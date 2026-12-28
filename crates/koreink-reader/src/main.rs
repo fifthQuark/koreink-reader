@@ -7,6 +7,7 @@
 //! middle opens the menu (`menu.rs`).
 #![forbid(unsafe_code)]
 
+mod about_ui;
 mod book;
 mod control;
 mod dict;

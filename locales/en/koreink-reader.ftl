@@ -319,3 +319,18 @@ reader-end-ask = You reached the end of { $title }. Mark it as finished?
 # Buttons of that question.
 reader-end-not-yet = Not Yet
 reader-end-finished = Mark Finished
+
+# More page row, and the title of its page: the program's version and license.
+reader-about = Kore Ink Reader
+# About page: the version. { $version } is a number such as 0.1.0.
+reader-about-version = Version { $version }
+# About page: the license notice the GNU AGPL asks for.
+reader-about-license = Kore Ink Reader is free software: you may share and change it under the GNU Affero General Public License, version 3. It comes with no warranty, as far as the law allows.
+# About page: the parts it is built on.
+reader-about-engine = Books are drawn by CREngine, KOReader's engine, under the GNU GPL, and SVG pictures by LunaSVG with KOReader's changes.
+# About page: where the license texts are. { $folder } is a folder on the device.
+reader-about-texts = The license texts, also those of every part built in, are in { $folder }.
+# About page: where the source code is. { $address } is a web address.
+reader-about-source = Source code: { $address }
+# About page: the copyright notice.
+reader-about-copyright = © 2026 Kore Ink contributors. CREngine © 1998–2009 Vadim Lopatin, CoolReader and KOReader contributors.

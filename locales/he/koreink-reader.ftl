@@ -171,3 +171,18 @@ reader-status-did-not-finish = לא הושלם
 reader-end-ask = הגעת לסוף של { $title }. לסמן אותו כספר שהסתיים?
 reader-end-not-yet = לא עכשיו
 reader-end-finished = סימון כהסתיים
+
+# More page row, and the title of its page: the program's version and license.
+reader-about = Kore Ink Reader
+# About page: the version.
+reader-about-version = גרסה { $version }
+# About page: the license notice the GNU AGPL asks for.
+reader-about-license = ‏Kore Ink Reader היא תוכנה חופשית: מותר לשתף ולשנות אותה לפי הרישיון הציבורי הכללי של GNU Affero, גרסה 3. היא באה בלי אחריות, ככל שהחוק מתיר.
+# About page: the parts it is built on.
+reader-about-engine = הספרים מוצגים על ידי CREngine, המנוע של KOReader, ברישיון GNU GPL, ותמונות SVG על ידי LunaSVG עם השינויים של KOReader.
+# About page: where the license texts are.
+reader-about-texts = טקסטי הרישיונות, גם של כל רכיב שמובנה בתוכנה, נמצאים בתיקייה { $folder }.
+# About page: where the source code is.
+reader-about-source = קוד המקור: { $address }
+# About page: the copyright notice.
+reader-about-copyright = ‏© 2026 התורמים ל־Kore Ink. ‏CREngine © 1998–2009 ואדים לופטין, התורמים ל־CoolReader ול־KOReader.
