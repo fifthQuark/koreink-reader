@@ -1,3 +1,10 @@
+koreink-reader (0.1.0+r3) unstable; urgency=medium
+
+  * An About page with the program's licenses, and the license texts of the
+    program and of the Rust crates built into it are installed.
+
+ -- Kore Ink <koreink@invalid>  Mon, 28 Dec 2026 20:16:02 +0200
+
 koreink-reader (0.1.0+r2) unstable; urgency=medium
 
   * Sync My Place shows no address before one is typed, and drops a

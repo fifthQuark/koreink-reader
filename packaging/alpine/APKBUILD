@@ -5,7 +5,7 @@
 # with a vendored CARGO_HOME, so nothing is fetched during the build.
 pkgname=koreink-reader
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Book reader for Kore Ink"
 url="https://github.com/fifthQuark/koreink-reader"
 arch="all"
