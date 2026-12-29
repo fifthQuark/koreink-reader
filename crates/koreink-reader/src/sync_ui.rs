@@ -15,7 +15,8 @@ use gtk::prelude::*;
 use gtk4 as gtk;
 
 use crate::Reader;
-use crate::parts::{self, hbox, label, vbox};
+use crate::parts::{self, Pager, hbox, label, vbox};
+use crate::plugins_ui::fitting;
 use crate::sync::{Account, EVERY_CHOICES, Remote, SyncError};
 
 /// The place is sent this long after the last page turn.
@@ -52,42 +53,83 @@ impl Reader {
             move || r.show_reading(true),
         ));
         // This book: its status and its dictionaries.
-        page.append(&label(
-            &self.text.tr("reader-this-book-heading"),
-            &["ki-heading"],
-        ));
-        let group = vbox(0);
-        group.add_css_class("ki-group");
-        let row = row_button(&m, &self.text.tr("reader-status"), &self.status_words());
+        let status = row_button(&m, &self.text.tr("reader-status"), &self.status_words());
         let r = Rc::clone(self);
-        row.connect_clicked(move |_| r.show_status());
-        group.append(&row);
-        let row = row_button(&m, &self.text.tr("reader-dictionaries"), "");
+        status.connect_clicked(move |_| r.show_status());
+        let dictionaries = row_button(&m, &self.text.tr("reader-dictionaries"), "");
         let r = Rc::clone(self);
-        row.connect_clicked(move |_| r.show_book_dictionaries(true));
-        group.append(&row);
-        page.append(&group);
-        page.append(&label(
-            &self.text.tr("reader-while-reading"),
-            &["ki-heading"],
-        ));
-        let group = vbox(0);
-        group.add_css_class("ki-group");
-        let row = row_button(&m, &self.text.tr("reader-sync"), &self.sync_words());
+        dictionaries.connect_clicked(move |_| r.show_book_dictionaries(true));
+        let sync = row_button(&m, &self.text.tr("reader-sync"), &self.sync_words());
         let r = Rc::clone(self);
-        row.connect_clicked(move |_| r.show_sync(None));
-        group.append(&row);
-        page.append(&group);
+        sync.connect_clicked(move |_| r.show_sync(None));
         // The program itself: its version and license notice (about_ui.rs).
-        let group = vbox(0);
-        group.add_css_class("ki-group");
-        let row = row_button(&m, &self.text.tr("reader-about"), &self.version_words());
+        let about = row_button(&m, &self.text.tr("reader-about"), &self.version_words());
         let r = Rc::clone(self);
-        row.connect_clicked(move |_| r.show_about());
-        group.append(&row);
-        page.append(&group);
+        about.connect_clicked(move |_| r.show_about());
+        let sections = [
+            (Some("reader-this-book-heading"), vec![status, dictionaries]),
+            (Some("reader-while-reading"), vec![sync]),
+            (Some("reader-plugins"), self.plugin_rows()),
+            (None, vec![about]),
+        ];
+        *self.menu.pager.borrow_mut() = None;
+        self.append_sections(&page, sections);
         self.close_menu();
         self.show_page(MORE, &page);
+    }
+
+    /// Groups of rows under their headings: all of them, or on a low screen as many at a time as
+    /// fit, with Previous and Next.
+    fn append_sections<const N: usize>(
+        self: &Rc<Self>,
+        page: &gtk::Box,
+        sections: [(Option<&str>, Vec<gtk::Button>); N],
+    ) {
+        let m = self.metrics.get();
+        let mut heights = Vec::new();
+        let mut built = Vec::new();
+        for (heading, rows) in sections {
+            if rows.is_empty() {
+                continue;
+            }
+            let count = i32::try_from(rows.len()).unwrap_or(1);
+            let words = if heading.is_some() { m.touch } else { 0 };
+            heights.push(count * m.row + words + m.gap * 4);
+            let one = vbox(m.gap * 2);
+            if let Some(h) = heading {
+                one.append(&label(&self.text.tr(h), &["ki-heading"]));
+            }
+            let group = vbox(0);
+            group.add_css_class("ki-group");
+            for r in rows {
+                group.append(&r);
+            }
+            one.append(&group);
+            built.push(one);
+        }
+        let room = self.room(0);
+        let footer = m.touch + m.gap * 2;
+        let mut sizes = fitting(&heights, room + footer);
+        if sizes.len() > 1 {
+            sizes = fitting(&heights, room);
+        }
+        let mut built = built.into_iter();
+        let parts = sizes
+            .into_iter()
+            .map(|n| {
+                let part = vbox(m.gap * 2);
+                for one in built.by_ref().take(n) {
+                    part.append(&one);
+                }
+                part.upcast()
+            })
+            .collect();
+        let pager = Pager::new(&self.text, parts, 1, 0);
+        // Each group has a border of its own.
+        pager.group().remove_css_class("ki-group");
+        page.append(pager.group());
+        page.append(pager.footer());
+        *self.menu.pager.borrow_mut() = Some(pager);
     }
 
     /// Sync my place: signed in, or the form to sign in. `note` says what just happened.
@@ -492,7 +534,7 @@ fn server_name(url: &str) -> String {
 }
 
 /// A row with a name, a value and an arrow, that opens a page.
-fn row_button(m: &crate::style::Metrics, name: &str, value: &str) -> gtk::Button {
+pub(crate) fn row_button(m: &crate::style::Metrics, name: &str, value: &str) -> gtk::Button {
     let b = gtk::Button::new();
     b.add_css_class("ki-row");
     b.set_size_request(-1, m.row);

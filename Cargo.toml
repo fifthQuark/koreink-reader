@@ -23,6 +23,8 @@ unic-langid = { version = "=0.9.6", features = ["macros"] }
 serde_json = "=1.0.157"
 # The system's libcurl, as in Kore Ink (its D53), for Sync my place.
 curl = { version = "=0.4.51", default-features = false }
+# Kore Ink's own crate for running plugins (its docs/01 and docs/13), MIT OR Apache-2.0.
+koreink-plugin = { git = "https://github.com/fifthQuark/koreink", rev = "1990e69ab3f0478406031f159cf63df6fa9b6065" }
 cre-sys = { path = "crates/cre-sys" }
 sdr = { path = "crates/sdr" }
 

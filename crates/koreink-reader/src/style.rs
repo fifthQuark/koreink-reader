@@ -248,6 +248,7 @@ window.koreink button, window.koreink entry {{ color: {fg}; font-weight: 400; }}
 .ki-button.main {{ background-color: {fg}; color: {bg}; font-weight: 700; }}
 .ki-group {{ border: 2px solid {fg}; border-radius: {r}px; }}
 .ki-row {{ border: none; min-height: {row}px; padding: 0 {pad}px; background: none; border-radius: 0; color: {fg}; }}
+.ki-reader-form-part > .ki-row + .ki-row {{ border-top: 1px solid {fg}; }}
 .ki-group > .ki-row + .ki-row {{ border-top: 1px solid {fg}; }}
 .ki-row.selected {{ font-weight: 700; }}
 .ki-field {{ border: 2px solid {fg}; border-radius: {r}px; min-height: {touch}px; padding: 0 {gap}px; background-color: {bg}; color: {fg}; }}

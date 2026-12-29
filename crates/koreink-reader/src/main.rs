@@ -17,6 +17,8 @@ mod marks;
 mod marks_ui;
 mod menu;
 mod parts;
+mod plugins;
+mod plugins_ui;
 mod settings;
 mod sleep;
 mod status_ui;
@@ -140,6 +142,8 @@ struct Reader {
     linking: links_ui::Linking,
     /// The word looked up.
     looking: dict_ui::Looking,
+    /// Plugins that work with the open book.
+    plugging: plugins_ui::Plugging,
 }
 
 impl Reader {
@@ -199,6 +203,7 @@ impl Reader {
     /// After the page moved or changed: the status line, the page, the menu and saving.
     fn page_changed(self: &Rc<Self>) {
         control::page_turned();
+        self.plugin_moved_on();
         self.update_status();
         self.area.queue_draw();
         self.save_later();
@@ -421,6 +426,7 @@ fn build(app: &gtk::Application, reader: &Rc<Reader>) {
                 r.close_menu();
             } else if r.menu.prompt.is_visible() {
                 // A tap on the page closes a footnote or a question (docs/17).
+                r.plugin_moved_on();
                 r.menu.prompt.set_visible(false);
             } else if r.tap_link(x, y) || r.tap_mark(x, y) {
                 // A tap on a link follows it; on a highlight, opens it.
@@ -602,6 +608,7 @@ fn main() -> glib::ExitCode {
         marking: marks_ui::Marking::new(),
         linking: links_ui::Linking::new(),
         looking: dict_ui::Looking::new(),
+        plugging: plugins_ui::Plugging::new(),
     });
     reader.message.set_visible(false);
     reader.message.set_vexpand(true);

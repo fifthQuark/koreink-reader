@@ -9,6 +9,7 @@ use std::rc::Rc;
 use fluent_bundle::FluentArgs;
 use gtk::prelude::*;
 use gtk4 as gtk;
+use koreink_plugin::manifest::Place;
 
 use crate::Reader;
 use crate::marks::{self, COLORS, Mark, MarkdownWords, Style};
@@ -325,6 +326,9 @@ impl Reader {
             tools.append(&b);
         }
         panel.append(&tools);
+        if editing.is_none() {
+            self.plugin_tools(panel, &tools, Place::Selection);
+        }
 
         // Shaded, Underline, Crossed out.
         let names: Vec<String> = Style::OFFERED

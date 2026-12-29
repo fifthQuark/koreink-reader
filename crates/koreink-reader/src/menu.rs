@@ -135,6 +135,7 @@ impl Reader {
             .as_ref()
             .is_some_and(|f| f.has_focus())
             && self.stack.visible_child_name().as_deref() == Some(SEARCH)
+            || self.plugin_typing()
     }
 
     /// Open the menu over the page.
@@ -256,6 +257,9 @@ impl Reader {
         if self.stack.visible_child_name().as_deref() == Some(READING) {
             return false;
         }
+        if self.plugin_text_turn(n) {
+            return true;
+        }
         if let Some(p) = self.menu.pager.borrow().as_ref() {
             p.turn(n);
         }
@@ -264,6 +268,7 @@ impl Reader {
 
     /// Back to the reading page, with the menu open or not.
     pub(crate) fn show_reading(self: &Rc<Self>, menu: bool) {
+        self.plugin_left();
         self.stack.set_visible_child_name(READING);
         *self.menu.pager.borrow_mut() = None;
         *self.menu.field.borrow_mut() = None;

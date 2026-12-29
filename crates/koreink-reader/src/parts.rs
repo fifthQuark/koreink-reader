@@ -292,6 +292,11 @@ impl Pager {
         self.footer.set_visible(parts > 1);
     }
 
+    /// The first row shown, for [`Pager::new`]'s `start`.
+    pub fn first(&self) -> usize {
+        self.part.get() * self.per_part
+    }
+
     /// The rows panel.
     pub fn group(&self) -> &gtk::Box {
         &self.group

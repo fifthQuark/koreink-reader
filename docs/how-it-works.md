@@ -51,6 +51,7 @@ There is one engine in a program at a time, and it is used from the GTK main thr
 | `marks.rs`, `marks_ui.rs` | Bookmarks, highlights and notes, kept as KOReader keeps them, and selecting text |
 | `links_ui.rs` | Footnotes in a panel, links to other places with Back to Page, web links |
 | `dict.rs`, `dict_ui.rs` | Looking up a held word with `sdcv` in the StarDict dictionaries Kore Ink manages |
+| `plugins.rs`, `plugins_ui.rs` | Plugins that work with the open book: running them with Kore Ink's `koreink-plugin`, telling them only what they may see, their buttons, and the panels and forms they answer with |
 | `status_ui.rs` | The book's status, and the question at the end of the book |
 | `sync.rs`, `sync_ui.rs` | Sync My Place: the account, the KOReader Sync protocol, when the place is sent and fetched |
 | `sleep.rs` | Around sleep: saving and sending the place before the device sleeps, fetching after it wakes |

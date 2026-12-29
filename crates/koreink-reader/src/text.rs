@@ -61,6 +61,28 @@ fn requested() -> Option<LanguageIdentifier> {
     None
 }
 
+/// Languages in order of preference, such as `he`, ending with English, for plugins.
+pub fn languages() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for var in ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"] {
+        for one in std::env::var(var).unwrap_or_default().split(':') {
+            let tag = one.split(['.', '@']).next().unwrap_or("").replace('_', "-");
+            if tag != "C"
+                && tag != "POSIX"
+                && let Ok(l) = tag.parse::<LanguageIdentifier>()
+                && !tag.is_empty()
+                && !out.contains(&l.to_string())
+            {
+                out.push(l.to_string());
+            }
+        }
+    }
+    if !out.iter().any(|l| l == "en") {
+        out.push("en".into());
+    }
+    out
+}
+
 fn dirs() -> Vec<PathBuf> {
     let mut d = Vec::new();
     if let Some(dir) = std::env::var_os("KOREINK_READER_LOCALE_DIR") {
