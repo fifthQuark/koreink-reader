@@ -82,6 +82,71 @@ pub struct Book {
     marks: Marks,
     /// Text being selected, drawn in the look it would get.
     selection: Option<(Selection, Style, String)>,
+    /// Ranges plugins marked, for as long as the book is open. Never saved as notes.
+    plugin_marks: Vec<(String, String, Style)>,
+}
+
+/// The words around a selection, for a plugin (Kore Ink's docs/13, `selection`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Around {
+    /// The whole sentence, with the selection in it.
+    pub sentence: String,
+    /// The words just before.
+    pub before: String,
+    /// The words just after.
+    pub after: String,
+    /// The chapter the selection is in.
+    pub chapter: String,
+}
+
+/// Words given after a selection, and characters before it.
+const AFTER_WORDS: i32 = 40;
+const BEFORE_CHARS: usize = 300;
+/// Most ranges plugins may mark (docs/13).
+const MAX_PLUGIN_MARKS: usize = 500;
+
+/// Where the last sentence of `text` starts, in bytes: after the last mark that ends a sentence,
+/// with its closing quotes, or after the last new line.
+fn sentence_start(text: &str) -> usize {
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        // Marks that need no space after them, as in Chinese and Japanese.
+        let wide = matches!(c, '。' | '！' | '？');
+        if c == '\n' {
+            start = i + 1;
+        } else if wide || matches!(c, '.' | '!' | '?' | '…' | '؟' | '۔') {
+            let mut end = i + c.len_utf8();
+            while let Some((j, q)) = chars.next_if(|(_, q)| {
+                matches!(q, '"' | '\'' | '”' | '’' | '»' | ')' | ']' | '」' | '』')
+            }) {
+                end = j + q.len_utf8();
+            }
+            if wide || chars.peek().is_none_or(|(_, n)| n.is_whitespace()) {
+                start = end;
+            }
+        }
+    }
+    start
+}
+
+/// The last `most` characters of `text`, from the start of a word.
+fn tail(text: &str, most: usize) -> &str {
+    let count = text.chars().count();
+    if count <= most {
+        return text;
+    }
+    let at = text.char_indices().nth(count - most).map_or(0, |(i, _)| i);
+    let cut = &text[at..];
+    cut.split_once(char::is_whitespace)
+        .map_or(cut, |(_, rest)| rest)
+}
+
+/// A place `chars` characters after `place`, in the same run of text: XPointers end in `.N`.
+fn further(place: &str, chars: usize) -> Option<String> {
+    let (run, offset) = place.rsplit_once('.')?;
+    let offset: usize = offset.parse().ok()?;
+    Some(format!("{run}.{}", offset + chars))
 }
 
 /// A book's status, as Kore Ink's Library shows it (docs/design `BookStatus`).
@@ -162,6 +227,7 @@ impl Book {
             before_jump: None,
             marks: Marks::default(),
             selection: None,
+            plugin_marks: Vec::new(),
         };
         book.marks = Marks::read(&book.notes.table);
         let settings = all_books.with_book(&book.notes.table);
@@ -537,6 +603,116 @@ impl Book {
         Some((top, bottom))
     }
 
+    /// The words around the selection.
+    pub fn around(&mut self) -> Option<Around> {
+        let s = self.selection()?.clone();
+        let here = self.view.position();
+        // From the start of the page before the selection's, so a sentence that began there is
+        // whole.
+        let page = self.view.page_of(&s.start).unwrap_or(self.view.page());
+        let _ = self.view.go_to_page(page.saturating_sub(1));
+        let from = self.view.position().unwrap_or_else(|| s.start.clone());
+        let _ = self.view.go_to_position(&s.start);
+        let chapter = self.view.chapter().unwrap_or_default();
+        if let Some(x) = here {
+            let _ = self.view.go_to_position(&x);
+        }
+        let before = self.view.text_between(&from, &s.start);
+        let end = self
+            .view
+            .grow(&s, 0)
+            .map_or_else(|| s.end.clone(), |g| g.end);
+        // Read in one piece, so the spaces between its parts are the book's own.
+        let whole = self.view.text_between(&from, &end);
+        let sentence = whole
+            .get(sentence_start(&before)..)
+            .filter(|_| whole.starts_with(&before))
+            .map_or_else(|| s.text.clone(), |t| t.trim().to_owned());
+        let after = self
+            .view
+            .grow(&s, AFTER_WORDS)
+            .map(|g| self.view.text_between(&s.end, &g.end))
+            .unwrap_or_default();
+        Some(Around {
+            sentence,
+            before: tail(&before, BEFORE_CHARS).to_owned(),
+            after,
+            chapter,
+        })
+    }
+
+    /// Mark what a plugin asked for: ranges, and every place a word is in the book.
+    pub fn add_plugin_marks(&mut self, marks: &[koreink_plugin::protocol::Mark]) {
+        use koreink_plugin::protocol::{Mark as Asked, MarkStyle};
+        let look = |s: MarkStyle| match s {
+            MarkStyle::Underline => Style::Underline,
+            MarkStyle::Shade => Style::Shaded,
+        };
+        for m in marks {
+            let (ranges, style) = match m {
+                Asked::Word { word, style } => (self.word_places(word), look(*style)),
+                Asked::Range { start, end, style } => {
+                    (vec![(start.clone(), end.clone())], look(*style))
+                }
+            };
+            for (start, end) in ranges {
+                let known = self
+                    .plugin_marks
+                    .iter()
+                    .any(|(s, e, _)| *s == start && *e == end);
+                if !known && self.plugin_marks.len() < MAX_PLUGIN_MARKS {
+                    self.plugin_marks.push((start, end, style));
+                }
+            }
+        }
+        self.drawn = false;
+    }
+
+    /// Every place `word` is a whole word, whatever its capitals.
+    fn word_places(&mut self, word: &str) -> Vec<(String, String)> {
+        let word = word.trim();
+        let long = word.chars().count();
+        if long == 0 {
+            return Vec::new();
+        }
+        let same = word.to_lowercase();
+        let mut out = Vec::new();
+        for f in self.find(word, MAX_PLUGIN_MARKS) {
+            let Some(end) = further(&f.place, long) else {
+                continue;
+            };
+            // One more letter makes it part of another word, such as "quays". Past the end of a
+            // run of text the engine gives nothing.
+            let part = further(&f.place, long + 1)
+                .map(|e| self.view.text_between(&end, &e))
+                .is_some_and(|next| next.chars().any(char::is_alphanumeric));
+            if self.view.text_between(&f.place, &end).to_lowercase() != same {
+                continue;
+            }
+            let inside = f.place.rsplit_once('.').is_some_and(|(run, offset)| {
+                offset
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|o| o.checked_sub(1))
+                    .is_some_and(|o| {
+                        self.view
+                            .text_between(&format!("{run}.{o}"), &f.place)
+                            .chars()
+                            .any(char::is_alphanumeric)
+                    })
+            });
+            if !part && !inside {
+                out.push((f.place, end));
+            }
+        }
+        out
+    }
+
+    /// The book's authors.
+    pub fn authors(&mut self) -> String {
+        self.view.authors()
+    }
+
     /// Highlight the selection in its look; returns the new entry's index.
     pub fn highlight(&mut self) -> Option<usize> {
         let (s, style, color) = self.selection.take()?;
@@ -709,6 +885,13 @@ impl Book {
     fn paint_marks(&mut self) {
         let (w, h) = self.view.size();
         let mut shapes: Vec<(Vec<TextBox>, Style, u32)> = Vec::new();
+        // Under the person's own marks.
+        for (start, end, style) in &self.plugin_marks {
+            let boxes = self.view.boxes(start, end);
+            if !boxes.is_empty() {
+                shapes.push((boxes, *style, marks::rgb("gray")));
+            }
+        }
         // A highlight being changed is drawn once, in its new look, as the selection.
         let chosen = self
             .selection
@@ -1039,6 +1222,68 @@ mod tests {
         assert!(back.number("cre_dom_version").is_some());
         assert_eq!(back.number("doc_pages"), Some(b.page_of().1 as f64));
         let _ = std::fs::remove_dir_all(&root);
+
+        // What a plugin is told about words, and what it may mark.
+        let at = |n: usize| format!("/body/DocFragment[3]/body/p[5]/text().{n}");
+        let line = b.view.text_between(&at(0), &at(200));
+        assert!(line.starts_with("Chapter 3 line 5. "), "{line}");
+        let word = line.split(' ').nth(6).unwrap_or_default().to_owned();
+        let from = line.find(&format!(" {word} ")).unwrap_or_default() + 1;
+        let here = b.position();
+        b.select_places(&at(from), &at(from + word.len()), Style::Shaded, "gray");
+        let a = b.around().unwrap_or_else(|| panic!("no words around"));
+        assert_eq!(b.position(), here, "the page did not move");
+        assert_eq!(a.chapter, "Chapter 3");
+        assert!(
+            a.sentence.contains(&word) && a.sentence.ends_with('.'),
+            "{a:?}"
+        );
+        assert!(!a.sentence.contains("line 5"), "{a:?}");
+        assert!(a.before.ends_with(line[..from].trim()), "{a:?}");
+        assert!(
+            line[from + word.len()..].trim().starts_with(&a.after[..20]),
+            "{a:?}"
+        );
+        b.clear_selection();
+        let clock = b.word_places("CLOCK");
+        assert_eq!(clock.len(), 128, "as many as the book has");
+        for (s, e) in &clock {
+            assert_eq!(b.view.text_between(s, e).to_lowercase(), "clock");
+        }
+        // Also at the end of a run of text.
+        assert_eq!(b.word_places("Marker3").len(), 1);
+        assert_eq!(b.word_places("3").len(), 19);
+        // Only whole words: "ate" is in "water" and "gate", never alone.
+        assert_eq!(b.word_places("ate"), []);
+        let mark = koreink_plugin::protocol::Mark::Word {
+            word: "clock".into(),
+            style: koreink_plugin::protocol::MarkStyle::Underline,
+        };
+        let entries = b.marks().len();
+        b.add_plugin_marks(&[mark.clone(), mark]);
+        assert_eq!(b.plugin_marks.len(), clock.len(), "marked once");
+        assert_eq!(b.marks().len(), entries, "never kept as notes");
+    }
+
+    #[test]
+    fn sentences_start_after_the_last_one_ends() {
+        let last = |t: &str| t[sentence_start(t)..].trim().to_owned();
+        assert_eq!(last("The tide fell. The whole "), "The whole");
+        assert_eq!(
+            last("\u{201c}Is it late?\u{201d} She looked at the"),
+            "She looked at the"
+        );
+        assert_eq!(last("It cost 3.50 at the"), "It cost 3.50 at the");
+        assert_eq!(last("潮が引いた。港は"), "港は");
+        assert_eq!(last("A title\nThe first"), "The first");
+        assert_eq!(last("Done. "), "");
+        assert_eq!(tail("one two three", 8), "three");
+        assert_eq!(tail("short", 8), "short");
+        assert_eq!(
+            further("/body/p[2]/text()[1].7", 3).as_deref(),
+            Some("/body/p[2]/text()[1].10")
+        );
+        assert_eq!(further("/body/p[2]", 3), None);
     }
 
     #[test]

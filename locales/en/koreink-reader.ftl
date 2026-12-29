@@ -334,3 +334,23 @@ reader-about-texts = The license texts, also those of every part built in, are i
 reader-about-source = Source code: { $address }
 # About page: the copyright notice.
 reader-about-copyright = © 2026 Kore Ink contributors. CREngine © 1998–2009 Vadim Lopatin, CoolReader and KOReader contributors.
+
+# Heading in More over the rows plugins add, and the title of the page with all of them.
+reader-plugins = Plugins
+# Button beside two plugin buttons: shows the others.
+reader-plugins-more = More
+# While a plugin has not answered yet. { $plugin } is its name.
+reader-plugin-waiting = Waiting for { $plugin }…
+# Button under that: do not wait any more.
+reader-plugin-stop = Stop
+# A plugin crashed or hung.
+reader-plugin-stopped = { $plugin } stopped working. Your book is not affected.
+# A plugin could not do it and did not say why.
+reader-plugin-failed = { $plugin } could not do that.
+reader-plugin-offline = { $plugin } could not connect. Check Wi-Fi.
+# A plugin's list has nothing in it.
+reader-plugin-empty = There is nothing here yet.
+# The button that sends a plugin's form, when the plugin gives no words for it.
+reader-plugin-send = Done
+# A number field holds something else. { $field } is its label.
+reader-plugin-number = Type a number in { $field }.

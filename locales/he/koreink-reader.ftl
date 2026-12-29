@@ -186,3 +186,14 @@ reader-about-texts = טקסטי הרישיונות, גם של כל רכיב שמ
 reader-about-source = קוד המקור: { $address }
 # About page: the copyright notice.
 reader-about-copyright = ‏© 2026 התורמים ל־Kore Ink. ‏CREngine © 1998–2009 ואדים לופטין, התורמים ל־CoolReader ול־KOReader.
+
+reader-plugins = תוספים
+reader-plugins-more = עוד
+reader-plugin-waiting = ממתין לתשובה מ־{ $plugin }…
+reader-plugin-stop = עצירה
+reader-plugin-stopped = התוסף { $plugin } הפסיק לפעול. זה לא משפיע על הספר.
+reader-plugin-failed = התוסף { $plugin } לא הצליח לבצע את הפעולה.
+reader-plugin-offline = התוסף { $plugin } לא הצליח להתחבר. כדאי לבדוק את ה־Wi-Fi.
+reader-plugin-empty = אין כאן עדיין כלום.
+reader-plugin-send = סיום
+reader-plugin-number = יש להקליד מספר בשדה { $field }.

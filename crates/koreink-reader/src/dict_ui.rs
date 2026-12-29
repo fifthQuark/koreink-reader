@@ -9,6 +9,7 @@ use std::rc::Rc;
 use fluent_bundle::FluentArgs;
 use gtk::prelude::*;
 use gtk4 as gtk;
+use koreink_plugin::manifest::Place;
 
 use crate::Reader;
 use crate::dict::{self, Config, Found};
@@ -71,6 +72,13 @@ impl Reader {
         self.looking.at.set(0);
         self.looking.on.set(true);
         self.show_lookup();
+    }
+
+    /// The definition shown, for a plugin.
+    pub(crate) fn definition_shown(&self) -> Option<String> {
+        let found = self.looking.found.borrow();
+        let at = self.looking.at.get().min(found.len().saturating_sub(1));
+        found.get(at).map(|f| f.text.clone())
     }
 
     /// Page turn buttons step through a long definition (docs/17). False when nothing is
@@ -233,6 +241,7 @@ impl Reader {
             tools.append(&b);
         }
         panel.append(&tools);
+        self.plugin_tools(panel, &tools, Place::Lookup);
         panel.set_visible(true);
     }
 

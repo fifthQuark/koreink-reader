@@ -18,6 +18,8 @@ TARGETS = [
     "aarch64-unknown-linux-musl",
 ]
 
+OURS = ("(/", "(https://github.com/fifthQuark/koreink?")
+
 
 def shipped(target):
     """Crates built into the program on one target: cargo tree over normal and build edges."""
@@ -32,8 +34,9 @@ def shipped(target):
     crates = set()
     for line in out.splitlines():
         words = line.split()
-        # Our own crates carry their path in brackets; crates from crates.io do not.
-        if len(words) < 2 or (len(words) > 2 and words[2].startswith("(/")):
+        # Our own crates carry their path in brackets, or Kore Ink's repository, which has the same
+        # license and copyright as this one; crates from crates.io do not.
+        if len(words) < 2 or (len(words) > 2 and words[2].startswith(OURS)):
             continue
         crates.add((words[0], words[1].removeprefix("v")))
     return crates

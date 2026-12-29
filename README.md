@@ -14,6 +14,8 @@ and Style, kept for this book or for all books. Version 1 also has:
 - Looking up a word by holding it, with `sdcv` in the StarDict dictionaries that Kore Ink manages.
 - Sync My Place with your own KOReader Sync or CrossPoint Sync server, every so often and around sleep.
 - Book status and an end-of-book prompt.
+- Buttons from Kore Ink plugins on selected words, on a word looked up and in More, with the forms, lists and messages
+  they answer with, and words they mark.
 - Hebrew, with the menus mirrored and pages turned right to left in right-to-left books.
 - The font for books that Kore Ink offers in its Settings > Fonts.
 
