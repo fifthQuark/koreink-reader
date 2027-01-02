@@ -4,7 +4,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "2.0.3"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.96"
 # Our own files. The finished program, with the engine and KOReader's LunaSVG patches, is

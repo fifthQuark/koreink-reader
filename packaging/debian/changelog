@@ -1,7 +1,8 @@
-koreink-reader (2.0.3) unstable; urgency=medium
+koreink-reader (1.0.1) unstable; urgency=medium
 
-  * Numbered as Kore Ink version 2 is, 2.0.N, from now on (the owner), above
-    every 0.1.0 release, so devices are offered it as an update.
+  * Its own numbers in Kore Ink's style from now on (the owner): 1.0.N, with N
+    raised each release, above every 0.1.0 release, so devices are offered it
+    as an update.
 
  -- Kore Ink <koreink@invalid>  Sat, 02 Jan 2027 12:00:00 +0200
 
