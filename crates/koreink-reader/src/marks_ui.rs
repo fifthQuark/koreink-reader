@@ -608,7 +608,8 @@ impl Reader {
         page.append(pager.footer());
         *self.menu.pager.borrow_mut() = Some(pager);
 
-        if !all.is_empty() {
+        // Locked (Kore Ink's Reading mode), notes are not saved to a file elsewhere.
+        if !all.is_empty() && !self.options.locked {
             let save = gtk::Button::new();
             save.add_css_class("ki-button");
             let inside = hbox(m.gap);

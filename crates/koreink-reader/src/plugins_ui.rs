@@ -168,6 +168,11 @@ fn wrapped(text: &str, classes: &[&str]) -> gtk::Label {
 
 impl Reader {
     fn hosts(&self) -> Vec<Rc<Host>> {
+        // Locked (Kore Ink's Reading mode): plugins can reach other apps and save files, so
+        // none run.
+        if self.options.locked {
+            return Vec::new();
+        }
         self.plugging
             .hosts
             .borrow_mut()

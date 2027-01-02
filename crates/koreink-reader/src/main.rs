@@ -52,19 +52,28 @@ const SAVE_AFTER: Duration = Duration::from_secs(2);
 struct Options {
     book: Option<PathBuf>,
     dark: bool,
+    /// `--locked`: Kore Ink's Reading mode (its docs/18), where the reader opens nothing
+    /// outside the book: no plugins and no saving notes to a file.
+    locked: bool,
     /// `--press NAME` and `--type NAME=TEXT`, for screenshots and checks, three seconds apart.
     steps: Vec<(String, Option<String>)>,
 }
 
 fn options() -> Options {
+    options_from(std::env::args_os().skip(1), kore_ink_dark())
+}
+
+/// The options in `args`, with `dark` unless they say otherwise.
+fn options_from(mut args: impl Iterator<Item = std::ffi::OsString>, dark: bool) -> Options {
     let mut o = Options {
         book: None,
-        dark: kore_ink_dark(),
+        dark,
+        locked: false,
         steps: Vec::new(),
     };
-    let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
         match a.to_str() {
+            Some("--locked") => o.locked = true,
             Some("--dark") => o.dark = true,
             Some("--light") => o.dark = false,
             Some("--press") => {
@@ -79,6 +88,9 @@ fn options() -> Options {
                     o.steps.push((n.to_owned(), Some(t.to_owned())));
                 }
             }
+            // An option this reader does not know is never taken for a book (Kore Ink gave
+            // `--locked` before the reader knew it, and the book was then not found).
+            Some(s) if s.starts_with("--") => {}
             _ => o.book = Some(PathBuf::from(a)),
         }
     }
@@ -624,4 +636,23 @@ fn main() -> glib::ExitCode {
     let status = app.run_with_args(&["koreink-reader"]);
     reader.save_now();
     status
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn locked_is_an_option_and_never_a_book() {
+        let o = super::options_from(
+            ["--locked", "/books/a.epub"].into_iter().map(Into::into),
+            false,
+        );
+        assert!(o.locked);
+        assert_eq!(
+            o.book.as_deref(),
+            Some(std::path::Path::new("/books/a.epub"))
+        );
+        let o = super::options_from(["--locked", "--later"].into_iter().map(Into::into), true);
+        assert!(o.locked && o.dark);
+        assert_eq!(o.book, None);
+    }
 }
