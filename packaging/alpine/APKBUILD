@@ -4,8 +4,8 @@
 #   cd packaging/alpine && abuild -r
 # with a vendored CARGO_HOME, so nothing is fetched during the build.
 pkgname=koreink-reader
-pkgver=0.1.0
-pkgrel=4
+pkgver=2.0.3
+pkgrel=0
 pkgdesc="Book reader for Kore Ink"
 url="https://github.com/fifthQuark/koreink-reader"
 arch="all"

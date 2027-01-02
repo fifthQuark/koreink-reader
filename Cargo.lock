@@ -86,7 +86,7 @@ checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
 
 [[package]]
 name = "cre-sys"
-version = "0.1.0"
+version = "2.0.3"
 dependencies = [
  "cc",
  "pkg-config",
@@ -563,7 +563,7 @@ dependencies = [
 
 [[package]]
 name = "koreink-reader"
-version = "0.1.0"
+version = "2.0.3"
 dependencies = [
  "cre-sys",
  "curl",
@@ -700,7 +700,7 @@ checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "sdr"
-version = "0.1.0"
+version = "2.0.3"
 
 [[package]]
 name = "self_cell"

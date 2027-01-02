@@ -1,3 +1,10 @@
+koreink-reader (2.0.3) unstable; urgency=medium
+
+  * Numbered as Kore Ink version 2 is, 2.0.N, from now on (the owner), above
+    every 0.1.0 release, so devices are offered it as an update.
+
+ -- Kore Ink <koreink@invalid>  Sat, 02 Jan 2027 12:00:00 +0200
+
 koreink-reader (0.1.0+r4) unstable; urgency=medium
 
   * Plugins add buttons on selected words, on a word looked up and in More,
